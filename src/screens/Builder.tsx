@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, Plus, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
 import type { AppState, ColorKey, Day, Exercise } from '../types'
 import { COLORS, uid } from '../logic'
 import { catalogById, customExercise, fromCatalog } from '../catalog'
@@ -60,10 +60,10 @@ export function Builder({ state }: { state: AppState }) {
   }
 
   const namesOk = days.every((d) => d.name.trim())
-  const next = step < days.length - 1 ? days[step + 1] : null
+  const count = current ? current.picks.length + current.customs.length : 0
 
   return (
-    <div data-color={current?.color}>
+    <>
       <main className="screen builder">
         <div className="topbar">
           <div className="topbar-row">
@@ -83,14 +83,10 @@ export function Builder({ state }: { state: AppState }) {
         {step === -1 && (
           <>
             <header className="head">
-              <h1>Crea la tua scheda</h1>
-              <p>Prima i giorni in cui ti alleni, poi gli esercizi di ognuno.</p>
+              <h1>Giorni</h1>
             </header>
 
-            <span className="label" id="preset-label">
-              Parti da
-            </span>
-            <div className="chips" role="group" aria-labelledby="preset-label">
+            <div className="presets" role="group" aria-label="Combinazioni di giorni">
               {PRESETS.map((p) => (
                 <button
                   key={p.label}
@@ -103,9 +99,6 @@ export function Builder({ state }: { state: AppState }) {
               ))}
             </div>
 
-            <h2 className="section-title">
-              I tuoi giorni <small>{days.length}</small>
-            </h2>
             <div className="group">
               {days.map((d, i) => (
                 <div key={d.key} className="row day-row" data-color={d.color}>
@@ -152,19 +145,17 @@ export function Builder({ state }: { state: AppState }) {
                 </div>
               )}
             </div>
-            <p className="hint">Puoi cambiare nomi, colori e ordine anche dopo, dalla sezione Scheda.</p>
           </>
         )}
 
         {current && (
           <>
             <header className="head">
-              <h1 className="day-title">{current.name}</h1>
-              <p>
-                Tocca gli esercizi di questo giorno, nell'ordine in cui li fai.{' '}
-                {current.picks.length + current.customs.length > 0 &&
-                  `Scelti: ${current.picks.length + current.customs.length}.`}
-              </p>
+              <h1>Scegli esercizi</h1>
+              <div className="picker-day" data-color={current.color}>
+                <span className="dot" aria-hidden="true" />
+                {current.name}
+              </div>
             </header>
             <ExercisePicker
               key={current.key}
@@ -189,8 +180,7 @@ export function Builder({ state }: { state: AppState }) {
         {step === days.length && (
           <>
             <header className="head">
-              <h1>La tua scheda</h1>
-              <p>Controlla e crea. Serie, ripetizioni e recupero li cambi quando vuoi.</p>
+              <h1>Rivedi scheda</h1>
             </header>
             <div className="group">
               {days.map((d, i) => {
@@ -211,16 +201,17 @@ export function Builder({ state }: { state: AppState }) {
                       <span className="row-title">{d.name}</span>
                       <span className="row-sub">
                         {names.length
-                          ? `${nEx(names.length)}: ${names.join(', ')}`
-                          : 'Nessun esercizio: potrai aggiungerli dopo'}
+                          ? `${nEx(names.length)} · ${names.join(', ')}`
+                          : 'Nessun esercizio'}
                       </span>
                     </span>
+                    <ChevronRight className="row-end" size={20} aria-hidden="true" />
                   </button>
                 )
               })}
             </div>
             {hasPlan && (
-              <p className="hint">
+              <p className="muted">
                 Sostituisce la scheda attuale. Lo storico dei tuoi allenamenti resta.
               </p>
             )}
@@ -237,7 +228,8 @@ export function Builder({ state }: { state: AppState }) {
           )}
           {current && (
             <button type="button" className="btn btn-primary btn-block" onClick={() => setStep(step + 1)}>
-              {next ? `Avanti: ${next.name}` : 'Rivedi la scheda'}
+              {step < days.length - 1 ? 'Avanti' : 'Rivedi scheda'}
+              <span className="num" aria-live="polite">· {nEx(count)}</span>
             </button>
           )}
           {step === days.length && (
@@ -247,6 +239,6 @@ export function Builder({ state }: { state: AppState }) {
           )}
         </div>
       </footer>
-    </div>
+    </>
   )
 }

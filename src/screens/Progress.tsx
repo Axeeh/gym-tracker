@@ -4,16 +4,15 @@ import type { AppState } from '../types'
 import { progressSeries, type Metric, type Point } from '../logic'
 import { fmtDate, fmtNum, fmtShortDate } from '../format'
 import { exportDayProgressPdf } from '../pdf'
-import { Pictogram, Seg } from '../ui'
-import { iconFor } from '../icons'
+import { Seg } from '../ui'
 
 const UNIT: Record<Metric, string> = { carico: 'kg', volume: 'kg', ripetizioni: 'rip' }
 
-const METRIC_HINT: Record<Metric, string> = {
-  carico: 'Il peso più alto che hai usato in ogni allenamento.',
-  volume: 'Peso per ripetizioni, sommato su tutte le serie: cresce anche quando fai più ripetizioni.',
-  ripetizioni: 'Le ripetizioni totali di tutte le serie.',
-}
+const METRICS: { value: Metric; label: string }[] = [
+  { value: 'carico', label: 'Peso max' },
+  { value: 'volume', label: 'Kg totali' },
+  { value: 'ripetizioni', label: 'Ripetizioni' },
+]
 
 // Ricorda la scelta mentre passi da una sezione all'altra
 const memory: { dayId?: string; exId?: string; metric?: Metric; part?: number } = {}
@@ -59,62 +58,82 @@ export function Progress({ state }: { state: AppState }) {
             </button>
           )}
         </div>
-        <p>Come stanno andando i tuoi esercizi</p>
       </header>
 
+      {day && (
+        <Seg
+          label="Giorno"
+          value={day.id}
+          onChange={(v) => {
+            setDayId(v)
+            setExId(undefined)
+            setMetric(undefined)
+          }}
+          options={days.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
+        />
+      )}
       {!day || !ex ? (
         <div className="empty">
-          <h2>Niente da mostrare</h2>
-          <p>Aggiungi degli esercizi alla scheda per vedere i progressi.</p>
+          <h2>Nessun esercizio</h2>
+          <p>Aggiungi un esercizio alla scheda per vedere i progressi.</p>
         </div>
       ) : (
         <>
-          <div className="controls">
-            <Seg
-              label="Giorno"
-              value={day.id}
-              onChange={(v) => {
-                setDayId(v)
-                setExId(undefined)
+          <div className="select">
+            <span aria-hidden="true">{ex.name}</span>
+            <ChevronDown size={20} aria-hidden="true" />
+            <select
+              aria-label="Esercizio"
+              id="ex-select"
+              value={ex.id}
+              onChange={(e) => {
+                setExId(e.target.value)
                 setMetric(undefined)
               }}
-              options={days.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
-            />
-            <div className="select-row">
-              <span className="ex-icon">
-                <Pictogram icon={iconFor(ex)} size={32} />
-              </span>
-              <div className="select">
-                <label htmlFor="ex-select" className="sr-only">
-                  Esercizio
-                </label>
-                <select
-                  id="ex-select"
-                  value={ex.id}
-                  onChange={(e) => {
-                    setExId(e.target.value)
-                    setMetric(undefined)
-                  }}
-                >
-                  {day.exercises.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={20} aria-hidden="true" />
-              </div>
-            </div>
-            <Seg
-              label="Cosa guardare"
-              value={metric}
-              onChange={setMetric}
-              options={[
-                { value: 'carico', label: 'Carico' },
-                { value: 'volume', label: 'Volume' },
-                { value: 'ripetizioni', label: 'Ripetizioni' },
-              ]}
-            />
+            >
+              {day.exercises.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="progress-summary">
+            {current ? (
+              <>
+                <div className="stat-line num">
+                  <strong className="stat-now">
+                    {fmtNum(current.value)}<small>{unit}</small>
+                  </strong>
+                  {points.length > 1 && (
+                    <span className="stat-delta">
+                      {delta === 0
+                        ? 'Stabile dall’inizio'
+                        : `${delta > 0 ? '+' : '−'}${fmtNum(Math.abs(delta))} ${unit} dall’inizio`}
+                    </span>
+                  )}
+                </div>
+                <p className="stat-sub num">Record {fmtNum(best)} {unit}</p>
+                <Chart points={points} unit={unit} metricName={metric} />
+              </>
+            ) : (
+              <section className="empty">
+                <TrendingUp size={32} aria-hidden="true" />
+                <h2>Ancora nessun dato</h2>
+                <p>
+                  {metric === 'volume'
+                    ? 'Registra peso e ripetizioni nella stessa serie.'
+                    : metric === 'carico'
+                      ? 'Registra il peso di almeno una serie.'
+                      : 'Registra le ripetizioni di almeno una serie.'}
+                </p>
+              </section>
+            )}
+          </div>
+
+          <div className="controls">
+            <Seg label="Metrica" value={metric} onChange={setMetric} options={METRICS} />
             {ex.parts && (
               <Seg
                 label="Parte del superset"
@@ -124,47 +143,10 @@ export function Progress({ state }: { state: AppState }) {
               />
             )}
           </div>
-          <p className="hint">{METRIC_HINT[metric]}</p>
 
-          {points.length === 0 ? (
-            <div className="empty" style={{ marginTop: 20 }}>
-              <TrendingUp size={32} aria-hidden="true" />
-              <h2>Ancora nessun dato</h2>
-              <p>
-                {metric === 'carico'
-                  ? 'Segna qualche serie di questo esercizio e il grafico parte da lì.'
-                  : 'Servono serie con peso e ripetizioni: arrivano col primo allenamento salvato.'}
-              </p>
-            </div>
-          ) : (
+          {current && (
             <>
-              <div className="stat-line">
-                <span className="stat-now">
-                  {fmtNum(current.value)}
-                  <small>{unit}</small>
-                </span>
-                {points.length > 1 && (
-                  <span className="stat-delta">
-                    {delta === 0
-                      ? 'Stabile dall’inizio'
-                      : `${delta > 0 ? '+' : '−'}${fmtNum(Math.abs(delta))} ${unit} dall’inizio`}
-                  </span>
-                )}
-              </div>
-              <p className="stat-sub">
-                Record {fmtNum(best)} {unit} ·{' '}
-                {points.length === 1 ? '1 allenamento' : `${points.length} allenamenti`}
-              </p>
-
-              {points.length > 1 ? (
-                <Chart points={points} unit={unit} metricName={metric} />
-              ) : (
-                <p className="hint">
-                  Il grafico compare dal secondo allenamento con questo esercizio.
-                </p>
-              )}
-
-              <h2 className="section-title">Allenamento per allenamento</h2>
+              <h2 className="section-title">Allenamenti <small>{points.length}</small></h2>
               <div className="group">
                 {[...points].reverse().map((p) => (
                   <div key={p.sessionId} className="row table-row">
@@ -236,14 +218,15 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
   // Se le date coincidono (es. note e primo allenamento lo stesso giorno) si usa l'ordine
   const byIndex = t1 - t0 < 36e5
   const xAt = (i: number) =>
-    pad.l + (byIndex ? (iw * i) / (points.length - 1) : (iw * (times[i] - t0)) / (t1 - t0))
+    points.length === 1
+      ? pad.l + iw / 2
+      : pad.l + (byIndex ? (iw * i) / (points.length - 1) : (iw * (times[i] - t0)) / (t1 - t0))
 
   const values = points.map((p) => p.value)
   const { lo, hi, ticks } = niceScale(Math.min(...values), Math.max(...values))
   const yAt = (v: number) => pad.t + ih - ((v - lo) / (hi - lo)) * ih
 
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${xAt(i).toFixed(1)},${yAt(p.value).toFixed(1)}`).join('')
-  const area = `${line}L${xAt(points.length - 1).toFixed(1)},${pad.t + ih}L${xAt(0).toFixed(1)},${pad.t + ih}Z`
 
   const nearest = (clientX: number) => {
     const rect = boxRef.current!.getBoundingClientRect()
@@ -267,13 +250,16 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
   const a = active != null ? points[active] : null
   const first = points[0]
   const lastP = points[last]
-  const label = `Grafico ${metricName}: da ${fmtNum(first.value)} a ${fmtNum(lastP.value)} ${unit}, ${points.length} allenamenti. Usa le frecce per leggere i valori.`
+  const metric = METRICS.find((m) => m.value === metricName)!.label
+  const label = points.length === 1
+    ? `${metric}, ${fmtNum(first.value)} ${unit}, 1 allenamento`
+    : `${metric}, da ${fmtNum(first.value)} a ${fmtNum(lastP.value)} ${unit}, ${points.length} allenamenti. Usa le frecce per leggere i valori.`
 
   return (
     <div
       ref={boxRef}
       className="chart"
-      role="img"
+      role="group"
       aria-label={label}
       tabIndex={0}
       onPointerDown={onPointer}
@@ -294,7 +280,7 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
               {fmtNum(t)}
             </text>
           ))}
-          <text x={xAt(0)} y={H - 6} textAnchor="start">
+          <text x={xAt(0)} y={H - 6} textAnchor={last === 0 ? 'middle' : 'start'}>
             {fmtShortDate(first.date)}
           </text>
           {fmtShortDate(lastP.date) !== fmtShortDate(first.date) && (
@@ -303,7 +289,6 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
             </text>
           )}
         </g>
-        <path className="area" d={area} />
         <path className="line" d={line} />
         {a && active != null && (
           <line className="cross" x1={xAt(active)} x2={xAt(active)} y1={pad.t} y2={pad.t + ih} />
@@ -318,9 +303,13 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
           />
         ))}
       </svg>
+      <span className="sr-only" role="status">
+        {a && `${fmtDate(a.date)}, ${fmtNum(a.value)} ${unit}${a.note ? ', dalle note' : ''}`}
+      </span>
       {a && active != null && (
         <div
           className="tip"
+          aria-hidden="true"
           style={{ left: Math.min(Math.max(xAt(active), 70), width - 70) }}
         >
           <strong>

@@ -10,7 +10,8 @@ weight + reps, full session history, progress charts, progression hints and an
 in-app plan editor. UI in Italian, "tu", no jargon. No accounts, no backend, no analytics.
 
 Stack: Vite 8 + React 19 + TypeScript, hand-written CSS with OKLCH tokens
-(`src/styles.css`), `lucide-react` icons, Vitest for the logic. npm, not pnpm.
+(`src/styles.css` tokens, shared components and the other screens; `src/workout.css` Home and
+Workout), `lucide-react` icons, Vitest for the logic. npm, not pnpm.
 
 ## Commands (run from this folder)
 
@@ -40,7 +41,8 @@ Stack: Vite 8 + React 19 + TypeScript, hand-written CSS with OKLCH tokens
   day in rotation, records, chart series, backup validation). Covered by tests.
 - `src/store.ts`: one `AppState` in `localStorage` key `scheda.v1`, exposed through
   `useSyncExternalStore`. Every action writes immediately; the in-progress workout
-  (`drafts[dayId]`) survives the app being closed mid-session.
+  (`drafts[dayId]`) survives the app being closed mid-session. A draft
+  opened but never touched does not count as started (`isStarted`): Home ignores it.
 - `src/icons.ts`: the exercise pictograms, original line drawings on a 48x48 grid (data
   only: `d`, thin cable strokes, head circles), `guessIcon` picks one from the exercise
   name, `iconFor` prefers the icon chosen in the editor. To review them as an image, write
@@ -48,7 +50,8 @@ Stack: Vite 8 + React 19 + TypeScript, hand-written CSS with OKLCH tokens
 - `src/screens/`: Home, Workout, History, Progress, Plan. Hash routing (`#/allenamento/push`)
   so it works on any static host.
 - `vite.config.ts` emits `dist/sw.js` with the precache list of the build (offline in
-  the gym). The cache name changes with every build.
+  the gym). The cache name changes with every build. Never write the page into the cache at
+  runtime: new HTML without its assets opens blank offline.
 
 ## Rules
 
@@ -59,21 +62,28 @@ Stack: Vite 8 + React 19 + TypeScript, hand-written CSS with OKLCH tokens
   Keep that invariant in any new feature (chart, text export, records).
 - A set is saved only when ticked; ticking with empty reps fills in the target.
 - Changing a weight carries it to the following unticked sets that had the same weight
-  (`applyEntry` in `logic.ts`); reps never propagate. The current set of each exercise (first
-  unticked) shows weight and reps on two rows with − / + (`StepField`, weight step = the
-  exercise's `step`, 2.5 kg if none); the other rows stay compact because − / + don't fit
-  two fields side by side at 375px.
+  (`applyEntry` in `logic.ts`); reps never propagate.
+- **Workout screen.** One exercise is open at a time (`ExerciseBlock`), the others are full-width
+  rows. Inside it, the cells pick a set and the solid day-colored block (`.plate.current`) edits
+  it. The block has a fixed height and the opened exercise scrolls under the top bar, so "Serie
+  fatta" stays at the same point of the screen (supersets are taller): keep it that way. Nothing opens or scrolls
+  by itself; the next exercise opens on tap. A second tap within 450 ms is ignored. The cells show
+  only real values: an empty rep target is a lighter placeholder in the block.
 - "Togli serie" (`dropSet` in `logic.ts`) removes the last unticked set, so a logged set is
   never lost; only when all are ticked does it remove the last one. At least one set stays.
 - Day colors: `[data-color]` tokens in `styles.css`, validated with the dataviz palette
   script (dark L 0.67, light L 0.62). Chart marks use `--day`; text never uses it.
-- `node_modules` is a symlink to `node_modules.nosync/` (iCloud trick). `npm install`
+- **Look.** Lists sit on the ground with thin dividers, no cards; pictograms have no tile; buttons
+  are neutral. The day color appears only as the solid block (`.plate`: day to start on Home,
+  current set in Workout), the dots, the week strip and the chart line. No helper text that
+  restates a label, no badges, never two sheets open.
+- On the Mac, `node_modules` is a symlink to `node_modules.nosync/` (iCloud trick). `npm install`
   replaces the symlink with a real folder: afterwards run
   `mv node_modules node_modules.nosync && ln -s node_modules.nosync node_modules`.
   `resolve.preserveSymlinks` in `vite.config.ts` is what makes the dev server work with it.
 - **Public** git repo: `github.com/Axeeh/gym-tracker` (own `.git` in this folder, ignored by the
   workspace repo). Alessio's weights (`dati/`, `scripts/scheda-alessio.ts`) are gitignored on
-  purpose and exist only on this Mac: never commit them, never put personal data in this repo.
+  purpose and exist only on the Mac, not on the Windows PC: never commit them, never put personal data in this repo.
 - Live at **https://la-mia-scheda-gym.netlify.app** (Netlify site `la-mia-scheda-gym`,
   team "Axeeh's team"). Hosting headers and build settings in `netlify.toml`. Update = push to
   `main` on GitHub: Netlify runs `npm test && npm run build` (Node 22) and publishes `dist/`;

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import type { AppState, Exercise } from '../types'
+import { nEx } from '../format'
 import { uid } from '../logic'
 import { catalogById, customExercise, fromCatalog } from '../catalog'
 import { addExercises } from '../store'
@@ -63,8 +64,11 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
           </div>
         </div>
         <header className="head">
-          <h1 className="day-title">Aggiungi a {day.name}</h1>
-          <p>Tocca gli esercizi da aggiungere, in fondo al giorno.</p>
+          <h1>Aggiungi esercizi</h1>
+          <div className="picker-day">
+            <span className="dot" aria-hidden="true" />
+            {day.name}
+          </div>
         </header>
         <ExercisePicker
           dayName={day.name}
@@ -79,7 +83,7 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
       <footer className="footer">
         <div className="footer-inner">
           <button type="button" className="btn btn-primary btn-block" disabled={count === 0} onClick={confirm}>
-            {count === 0 ? 'Scegli almeno un esercizio' : count === 1 ? 'Aggiungi 1 esercizio' : `Aggiungi ${count} esercizi`}
+            <span aria-live="polite">{count ? `Aggiungi ${nEx(count)}` : 'Aggiungi esercizi'}</span>
           </button>
         </div>
       </footer>

@@ -5,6 +5,7 @@ import {
   createDraft,
   draftToSession,
   dropSet,
+  isStarted,
   newRecords,
   nextDayId,
   normalizeState,
@@ -326,6 +327,31 @@ describe('catalogo', () => {
   })
 })
 
+describe('allenamento iniziato', () => {
+  it('aprire un giorno senza toccare niente non lo fa partire', () => {
+    const s = base()
+    const day = push(s)
+    const draft = createDraft(day, s.sessions)
+    expect(isStarted(day, undefined, s.sessions)).toBe(false)
+    expect(isStarted(day, draft, s.sessions)).toBe(false)
+    expect(isStarted(day, JSON.parse(JSON.stringify(syncDraft(day, draft, s.sessions))), s.sessions)).toBe(false)
+  })
+
+  it('basta una serie segnata, un peso cambiato o una serie in piu', () => {
+    const s = base()
+    const day = push(s)
+    const change = (fn: (sets: DraftSet[]) => DraftSet[]) => {
+      const draft = createDraft(day, s.sessions)
+      const ex = draft.exercises['chest-press']
+      draft.exercises['chest-press'] = { ...ex, sets: fn(ex.sets) }
+      return isStarted(day, draft, s.sessions)
+    }
+    expect(change((sets) => sets.map((r, i) => (i ? r : { ...r, done: true })))).toBe(true)
+    expect(change((sets) => applyEntry(sets, 0, 0, 'w', 50))).toBe(true)
+    expect(change((sets) => [...sets, sets[0]])).toBe(true)
+  })
+})
+
 describe('esportazione PDF', () => {
   const decode = (bytes: Uint8Array) => new TextDecoder('ascii').decode(bytes)
 
@@ -482,7 +508,7 @@ describe('esportazione PDF', () => {
     )
 
     const text = decode(buildDayProgressPdf(pushDay, s.sessions, { metric: 'volume' }))
-    expect(text).toContain('PROGRESSI \\267 VOLUME')
+    expect(text).toContain('PROGRESSI \\267 KG TOTALI')
     expect(text).toContain('(1160 kg)')
   })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ClipboardList, Dumbbell, FileDown, History as HistoryIcon, TrendingUp, Trophy } from 'lucide-react'
+import { ClipboardList, Dumbbell, FileDown, History as HistoryIcon, TrendingUp } from 'lucide-react'
 import { didSaveFail, getState, replacePlan, restorePlan, useAppState } from './store'
 import { replaceRoute, selection, useRoute, type Route } from './device'
 import { showImport, showResult, toast, useImportNotice, useResult } from './flash'
@@ -94,7 +94,7 @@ export default function App() {
             const current = route.name === name
             return (
               <a key={name} className="tab" href={href} aria-current={current ? 'page' : undefined}>
-                <Icon size={24} strokeWidth={current ? 2.2 : 1.8} aria-hidden="true" />
+                <Icon size={24} strokeWidth={current ? 2.4 : 1.8} aria-hidden="true" />
                 {label}
               </a>
             )
@@ -191,8 +191,7 @@ function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] })
       <Sheet open={!!result} onClose={close} labelledBy="result-title">
         {s && result && (
           <>
-            <h2 id="result-title">Allenamento salvato</h2>
-            <p>{s.dayName}, fatto. Lo trovi nello storico e nei progressi.</p>
+            <h2 id="result-title">{s.dayName} salvato</h2>
             <dl className="sheet-stats">
               <div>
                 <dt>serie</dt>
@@ -212,23 +211,23 @@ function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] })
               )}
             </dl>
             {result.records.length > 0 && (
-              <ul className="records" aria-label="Nuovi record">
-                {result.records.map((r) => (
-                  <li key={`${r.name}-${r.part ?? ''}`}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <Trophy size={16} aria-hidden="true" style={{ color: 'var(--day-ink)', flex: 'none' }} />
-                      Record: {r.part ?? r.name}
-                    </span>
-                    <span>
-                      {fmtKg(r.w)} <span className="muted">(era {fmtNum(r.prev)})</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <h3 className="records-title">Nuovi record</h3>
+                <ul className="records">
+                  {result.records.map((r) => (
+                    <li key={`${r.name}-${r.part ?? ''}`}>
+                      <span>{r.part ?? r.name}</span>
+                      <span>
+                        {fmtKg(r.w)} <span className="muted">(era {fmtNum(r.prev)})</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
             <div className="sheet-actions">
               <button type="button" className="btn btn-primary" onClick={close}>
-                Fatto
+                Chiudi
               </button>
               <button
                 type="button"

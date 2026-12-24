@@ -174,6 +174,16 @@ export function draftProgress(day: Day, draft: Draft | undefined) {
   return { total, done }
 }
 
+// Un allenamento solo aperto e mai toccato non e' iniziato: e' ancora uguale a come nasce
+export function isStarted(day: Day, draft: Draft | undefined, sessions: Session[]) {
+  if (!draft) return false
+  const fresh = createDraft(day, sessions)
+  return day.exercises.some((ex) => {
+    const d = draft.exercises[ex.id]
+    return !!d && JSON.stringify(d.sets) !== JSON.stringify(fresh.exercises[ex.id].sets)
+  })
+}
+
 const hasValue = (s: DraftSet) => s.e.some((en) => en.w != null || en.r != null)
 
 export function draftToSession(
