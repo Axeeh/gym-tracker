@@ -1,0 +1,547 @@
+/* ==========================================================================
+   Home e allenamento.
+   Il colore del giorno sta in un posto solo: il blocco pieno (.plate).
+   Nella Home e' l'allenamento da iniziare, dentro l'allenamento e' la serie in corso.
+   ========================================================================== */
+
+.plate {
+  border-radius: var(--radius-xl);
+  /* Un po' piu' chiaro dei segni dei grafici: sopra ci va testo scuro da leggere al volo */
+  background: oklch(0.72 var(--chroma) var(--hue));
+  color: var(--day-on);
+}
+
+.plate :focus-visible {
+  outline-color: var(--day-on);
+}
+
+.plate-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 0 16px;
+  border: 2px solid var(--day-on);
+  border-radius: var(--radius-l);
+  background: var(--day-on);
+  color: oklch(0.97 0.01 var(--hue));
+  font-size: 1.125rem;
+  font-weight: 650;
+  text-align: center;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.plate-btn:active {
+  transform: scale(0.98);
+}
+
+.plate-btn.is-off {
+  background: none;
+  color: var(--day-on);
+}
+
+/* ==========================================================================
+   Home
+   ========================================================================== */
+
+.home-date {
+  margin: 0 0 16px;
+  font-size: var(--t-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.home-date::first-letter {
+  text-transform: uppercase;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 0 -6px 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.week-day {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.week-num {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  font-family: var(--font-num);
+  font-size: var(--t-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.week-day.is-today {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.week-day.is-today .week-num {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.week-day .week-num.is-trained {
+  background: var(--day);
+  color: var(--day-on);
+}
+
+.today {
+  display: block;
+  padding: 24px 16px 16px;
+  text-decoration: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.today:active {
+  transform: scale(0.99);
+}
+
+.today h1 {
+  margin: 0;
+  padding: 0 4px;
+  font-size: clamp(3rem, 19vw, 4.75rem);
+  font-weight: 750;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+
+/* I nomi lunghi scritti da chi usa l'app non devono occupare mezzo schermo */
+.today h1.is-long {
+  font-size: 2.5rem;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+.today p {
+  margin: 12px 0 28px;
+  text-wrap: balance;
+  padding: 0 4px;
+  font-size: var(--t-md);
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   Allenamento: barra in alto
+   ========================================================================== */
+
+/* Spazio in fondo: anche l'ultimo esercizio deve poter salire sotto la barra */
+.screen.workout {
+  padding-bottom: max(env(safe-area-inset-bottom) + 40px, 100dvh - 620px);
+}
+
+.workout-bar {
+  gap: 4px;
+}
+
+.workout-bar h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--t-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workout-bar .topbar-count {
+  flex: none;
+  padding: 0 4px;
+}
+
+.workout-bar .btn-text {
+  flex: none;
+  padding: 0 8px;
+}
+
+/* ==========================================================================
+   Allenamento: esercizi
+   ========================================================================== */
+
+.ex-list {
+  margin-bottom: 28px;
+}
+
+.ex {
+  position: relative;
+  /* La barra in alto e' fissa: l'esercizio aperto si ferma sotto */
+  scroll-margin-top: calc(env(safe-area-inset-top) + 55px);
+}
+
+.ex + .ex::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: var(--gutter);
+  left: var(--gutter);
+  height: 1px;
+  background: var(--line);
+}
+
+.ex h2 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.ex .row {
+  min-height: 72px;
+}
+
+.ex.is-open > h2 .row-title {
+  font-size: var(--t-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.ex.is-open > h2 .ex-icon {
+  color: var(--ink);
+}
+
+.ex.is-done:not(.is-open) .row-title {
+  color: var(--ink-2);
+}
+
+.ex-check {
+  display: grid;
+  flex: none;
+  width: 24px;
+  color: var(--ink);
+}
+
+.ex-body {
+  padding: 0 var(--gutter) 12px;
+}
+
+/* Le serie: una casella ciascuna, si tocca per sceglierla. Sempre una fila sola, cosi' il
+   blocco sotto non cambia posto quando le serie sono tante */
+.set-strip {
+  display: grid;
+  position: relative;
+  grid-auto-columns: minmax(max-content, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  margin: 0 -4px 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.set-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.set-cell:focus-visible {
+  outline-offset: -2px;
+}
+
+.set-cell {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1px;
+  min-width: 64px;
+  min-height: 58px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: none;
+  font-family: var(--font-num);
+  font-size: var(--t-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.set-cell:active {
+  background: var(--surface-2);
+}
+
+.set-cell[aria-current='true'] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.set-top {
+  display: grid;
+  place-items: center;
+  height: 18px;
+  font-size: var(--t-xs);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.set-cell.is-done .set-top {
+  color: var(--ink);
+}
+
+/* --------------------------------------------------------------------------
+   La serie in corso. L'altezza dipende solo dal numero di righe, cosi' il
+   pulsante resta nello stesso punto da una serie all'altra
+   -------------------------------------------------------------------------- */
+
+.current {
+  --row-h: 68px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px 12px;
+}
+
+.current.is-pair {
+  --row-h: 56px;
+}
+
+.current-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  height: 24px;
+  padding: 0 6px;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.current-head strong {
+  flex: none;
+  font-size: var(--t-md);
+  font-weight: 700;
+}
+
+/* Se manca spazio si accorcia la data, mai il peso */
+.before {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+}
+
+.before span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.before span:last-child {
+  flex: none;
+}
+
+.current-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  height: calc(var(--row-h) * 2 + 20px);
+}
+
+.is-pair .current-rows {
+  height: calc(var(--row-h) * 4 + 80px);
+}
+
+.part-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  height: 30px;
+  margin: 0;
+  padding: 8px 6px 0;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.part-name strong {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.part-sets {
+  display: block;
+}
+
+.stepfield {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 60px;
+  align-items: center;
+  height: var(--row-h);
+}
+
+.stepfield button {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: color-mix(in oklch, var(--day-on) 14%, transparent);
+  color: inherit;
+  transition: background-color var(--dur-fast) linear;
+}
+
+.stepfield button:last-child {
+  justify-self: end;
+}
+
+.stepfield button:active:not(:disabled) {
+  background: color-mix(in oklch, var(--day-on) 30%, transparent);
+}
+
+.stepfield button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Numero e unita' centrati insieme: il campo si allarga con le cifre */
+.field {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  height: 100%;
+  border-radius: var(--radius-m);
+  cursor: text;
+  --unit-w: 36px;
+  container-type: inline-size;
+}
+
+.field.has-long-unit {
+  --unit-w: 62px;
+}
+
+.field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--day-on);
+}
+
+.field input {
+  width: calc(var(--chars, 2) * 0.62em + 0.1em);
+  height: 100%;
+  min-width: 0;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-num);
+  /* I valori lunghi (102,25) si rimpiccioliscono quanto basta per stare tra - e + */
+  font-size: min(var(--num-size, 3.25rem), (100cqi - var(--unit-w)) / (var(--chars, 2) * 0.62 + 0.1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.is-pair .field {
+  --num-size: 2.375rem;
+}
+
+/* Piu' leggero: e' l'obiettivo, non ancora un valore scritto */
+.field input::placeholder {
+  color: inherit;
+  opacity: 0.68;
+}
+
+.field input::selection {
+  background: var(--day-on);
+  color: oklch(0.97 0.01 var(--hue));
+}
+
+.field .unit {
+  font-size: var(--t-md);
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.has-long-unit .unit {
+  font-size: var(--t-xs);
+}
+
+.current-end {
+  display: grid;
+  align-content: center;
+  padding: 0 6px;
+}
+
+.current-end strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 2.125rem;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* Il posto del suggerimento resta occupato fino alla fine dell'esercizio */
+.suggest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  margin-top: 8px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.suggest p {
+  margin: 0;
+}
+
+.suggest .btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--t-sm);
+}
+
+.ex-actions {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px -12px 0;
+}
+
+.ex-actions .btn {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+@media (max-width: 350px) {
+  /* Nei superset conta di piu' leggere il nome della parte che la data */
+  .part-name .before span:first-child {
+    display: none;
+  }
+
+  .workout-bar .topbar-count .of {
+    display: none;
+  }
+}

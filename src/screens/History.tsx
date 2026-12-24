@@ -28,42 +28,42 @@ export function History({ state }: { state: AppState }) {
 
   const item = (s: Session) => {
     const open = openId === s.id
-    const volume = sessionVolume(s)
+    const date = new Date(s.date)
+    const volume = open ? sessionVolume(s) : 0
     const sub =
       s.source === 'note'
-        ? `${nEx(s.exercises.length)} con i pesi delle note`
-        : [
-            `${sessionSetCount(s)} serie`,
-            s.durationMin ? `${s.durationMin} min` : null,
-            volume > 0 ? `${fmtNum(Math.round(volume))} kg sollevati` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')
+        ? `${nEx(s.exercises.length)} · ${fmtMonth(s.date)}`
+        : `${s.durationMin ? `${s.durationMin} min · ` : ''}${sessionSetCount(s)} serie`
     return (
       <div key={s.id} className="row-wrap" data-color={colorOf(s)}>
         <button
           type="button"
           className="row"
           aria-expanded={open}
-          aria-controls={`det-${s.id}`}
+          aria-controls={open ? `det-${s.id}` : undefined}
           onClick={() => setOpenId(open ? null : s.id)}
         >
+          <time className="history-date num" dateTime={s.date}>
+            <strong>{date.getDate()}</strong>
+            {date.toLocaleDateString('it-IT', { weekday: 'short' })}
+          </time>
           <span className="dot" aria-hidden="true" />
           <span className="row-main">
-            <span className="row-title">
-              {s.dayName} <span className="muted" style={{ fontWeight: 400 }}>· {fmtDate(s.date)}</span>
-            </span>
+            <span className="row-title">{s.dayName}</span>
             <span className="row-sub">{sub}</span>
           </span>
           <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
         </button>
         {open && (
           <div className="detail" id={`det-${s.id}`}>
+            {volume > 0 && (
+              <p className="detail-volume num">{fmtNum(Math.round(volume))} kg sollevati</p>
+            )}
             {s.exercises.map((ex) => (
               <div key={ex.exId} className="detail-ex">
                 <h3>{ex.name}</h3>
                 {ex.parts && (
-                  <p style={{ fontFamily: 'var(--font)' }}>
+                  <p>
                     {ex.parts[0]} + {ex.parts[1]}
                   </p>
                 )}
@@ -97,23 +97,17 @@ export function History({ state }: { state: AppState }) {
   }
 
   return (
-    <main className="screen">
+    <main className="screen history">
       <header className="head">
         <h1>Storico</h1>
-        <p>
-          {real.length === 0
-            ? 'Ogni allenamento salvato finisce qui'
-            : real.length === 1
-              ? '1 allenamento salvato'
-              : `${real.length} allenamenti salvati`}
-        </p>
+        {real.length > 0 && <p>{real.length === 1 ? '1 allenamento' : `${real.length} allenamenti`}</p>}
       </header>
 
       {real.length === 0 && (
         <div className="empty">
           <CalendarDays size={32} aria-hidden="true" />
           <h2>Ancora nessun allenamento</h2>
-          <p>Quando premi “Termina allenamento”, qui trovi data, serie e pesi di ogni sessione.</p>
+          <p>Termina il primo allenamento per salvare serie e pesi.</p>
         </div>
       )}
 
@@ -126,14 +120,8 @@ export function History({ state }: { state: AppState }) {
 
       {notes.length > 0 && (
         <section aria-label="Punto di partenza">
-          <h2 className="month" style={{ marginTop: 28 }}>
-            Punto di partenza
-          </h2>
+          <h2 className="month">Pesi dalle note</h2>
           <div className="group">{notes.map(item)}</div>
-          <p className="hint">
-            I pesi che avevi nelle note dell'iPhone. Servono per precompilare il primo allenamento e
-            come inizio dei grafici.
-          </p>
         </section>
       )}
 

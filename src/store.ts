@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react'
-import type { AppState, Day, DraftExercise, Exercise, Session } from './types'
+import type { AppState, Day, Draft, DraftExercise, Exercise, Session } from './types'
 import { freshState, templateState } from './seed'
 import {
   applyEntry,
   COLORS,
   createDraft,
   draftToSession,
+  isStarted,
   dropSet,
   newRecords,
   normalizeState,
@@ -106,7 +107,10 @@ export function openDraft(dayId: string) {
   set((s) => {
     const day = findDay(s, dayId)
     if (!day) return s
-    const current = s.drafts[dayId]
+    let current: Draft | undefined = s.drafts[dayId]
+    // Aperto ore fa solo per guardare: si riparte da adesso, altrimenti la durata sarebbe sbagliata
+    if (current && Date.now() - Date.parse(current.startedAt) > 3 * 36e5 && !isStarted(day, current, s.sessions))
+      current = undefined
     const draft = current ? syncDraft(day, current, s.sessions) : createDraft(day, s.sessions)
     return { ...s, drafts: { ...s.drafts, [dayId]: draft } }
   })

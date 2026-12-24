@@ -6,7 +6,7 @@ import {
   ChevronRight,
   Copy,
   Download,
-  Link2,
+  Pencil,
   Plus,
   Share2,
   Trash2,
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import type { AppState, ColorKey, Day, Exercise } from '../types'
 import { COLORS } from '../logic'
-import { fmtClock, fmtDate, fmtNum, nDays, nEx, planAsText, relDay } from '../format'
+import { fmtClock, fmtDate, fmtNum, nDays, nEx, planAsText } from '../format'
 import {
   addDay,
   deleteDay,
@@ -53,9 +53,12 @@ export function Plan({ state }: { state: AppState }) {
   const setDayId = (id: string | undefined) => {
     selection.planDayId = id
     setDayIdState(id)
+    setOpenEx(null)
+    setEditDay(false)
   }
   const day = days.find((d) => d.id === dayId) ?? days[0]
   const [openEx, setOpenEx] = useState<string | null>(null)
+  const [editDay, setEditDay] = useState(false)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [shareOpen, setShareOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -73,7 +76,7 @@ export function Plan({ state }: { state: AppState }) {
   }
 
   return (
-    <main className="screen">
+    <main className="screen plan">
       <header className="head">
         <div className="head-row">
           <h1>Scheda</h1>
@@ -89,7 +92,6 @@ export function Plan({ state }: { state: AppState }) {
             </button>
           )}
         </div>
-        <p>I tuoi giorni, gli esercizi e le serie</p>
       </header>
 
       {day && (
@@ -97,147 +99,148 @@ export function Plan({ state }: { state: AppState }) {
           <Seg
             label="Giorno"
             value={day.id}
-            onChange={(v) => {
-              setDayId(v)
-              setOpenEx(null)
-            }}
+            onChange={setDayId}
             options={days.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
           />
 
-          <div data-color={day.color}>
-            <div className="day-head">
-              <label>
-                <span className="label">Nome del giorno</span>
-                <input
-                  className="text-input"
-                  value={day.name}
-                  maxLength={24}
-                  onChange={(e) => updateDay(day.id, { name: e.target.value })}
-                  onBlur={(e) => !e.target.value.trim() && updateDay(day.id, { name: 'Giorno' })}
-                />
-              </label>
-              <div>
-                <span className="label" id="color-label">
-                  Colore
-                </span>
-                <div className="swatches" role="group" aria-labelledby="color-label">
-                  {COLORS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      className="swatch"
-                      data-color={c}
-                      aria-pressed={day.color === c}
-                      aria-label={COLOR_NAMES[c]}
-                      onClick={() => updateDay(day.id, { color: c })}
-                    >
-                      {day.color === c && <Check size={20} strokeWidth={2.6} aria-hidden="true" />}
-                    </button>
-                  ))}
+          <div className="group exercises">
+            {day.exercises.map((ex, i) => {
+              const open = openEx === ex.id
+              return (
+                <div key={ex.id} className="row-wrap">
+                  <button
+                    type="button"
+                    className="row"
+                    aria-expanded={open}
+                    aria-controls={open ? `edit-${ex.id}` : undefined}
+                    onClick={() => setOpenEx(open ? null : ex.id)}
+                  >
+                    <span className="ex-icon">
+                      <Pictogram icon={iconFor(ex)} size={30} />
+                    </span>
+                    <span className="row-main">
+                      <span className="row-title">{ex.name || 'Senza nome'}</span>
+                      <span className="row-sub">
+                        {ex.sets} serie · {ex.target != null ? `${ex.target} rip` : 'rip libere'} · recupero {fmtClock(ex.rest)}
+                        {ex.parts && !/superset/i.test(ex.name) && ' · superset'}
+                      </span>
+                    </span>
+                    <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
+                  </button>
+                  {open && (
+                    <ExerciseEditor
+                      day={day}
+                      ex={ex}
+                      first={i === 0}
+                      lastOne={i === day.exercises.length - 1}
+                      onDelete={() => setConfirm({ kind: 'exercise', day, ex })}
+                    />
+                  )}
                 </div>
-              </div>
+              )
+            })}
+            <div className="row-wrap">
+              <a className="row add-row" href={`#/scheda/aggiungi/${day.id}`}>
+                <span className="ex-icon">
+                  <Plus size={22} aria-hidden="true" />
+                </span>
+                Aggiungi esercizi
+              </a>
             </div>
-
-            <h2 className="section-title">
-              Esercizi <small>{day.exercises.length}</small>
-            </h2>
-            <div className="group">
-              {day.exercises.map((ex, i) => {
-                const open = openEx === ex.id
-                return (
-                  <div key={ex.id} className="row-wrap">
-                    <button
-                      type="button"
-                      className="row"
-                      aria-expanded={open}
-                      aria-controls={`edit-${ex.id}`}
-                      onClick={() => setOpenEx(open ? null : ex.id)}
-                    >
-                      <span className="ex-icon small">
-                        <Pictogram icon={iconFor(ex)} size={30} />
-                      </span>
-                      <span className="row-main">
-                        <span className="row-title">{ex.name || 'Senza nome'}</span>
-                        <span className="row-sub">
-                          {ex.sets} serie · {ex.target != null ? `${ex.target} rip` : 'senza obiettivo'} ·
-                          recupero {fmtClock(ex.rest)}
-                          {ex.parts ? ' · superset' : ''}
-                        </span>
-                      </span>
-                      <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
-                    </button>
-                    {open && (
-                      <ExerciseEditor
-                        day={day}
-                        ex={ex}
-                        first={i === 0}
-                        lastOne={i === day.exercises.length - 1}
-                        onDelete={() => setConfirm({ kind: 'exercise', day, ex })}
-                      />
-                    )}
-                  </div>
-                )
-              })}
-              <div className="row-wrap">
-                <a className="row add-row" href={`#/scheda/aggiungi/${day.id}`}>
-                  <Plus size={20} aria-hidden="true" />
-                  Aggiungi esercizi
-                </a>
-              </div>
-            </div>
-
-            <div className="discard">
+            <div className="row-wrap">
               <button
                 type="button"
-                className="btn btn-text danger"
-                disabled={days.length <= 1}
-                onClick={() => setConfirm({ kind: 'day', day })}
+                className="row"
+                aria-expanded={editDay}
+                aria-controls={editDay ? 'day-editor' : undefined}
+                onClick={() => setEditDay(!editDay)}
               >
-                Elimina il giorno “{day.name}”
+                <span className="ex-icon">
+                  <Pencil size={22} aria-hidden="true" />
+                </span>
+                <span className="row-main row-title">Modifica giorno</span>
+                <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
               </button>
+              {editDay && (
+                <div className="editor" id="day-editor">
+                  <label>
+                    <span className="label">Nome del giorno</span>
+                    <input
+                      className="text-input"
+                      value={day.name}
+                      maxLength={24}
+                      onChange={(e) => updateDay(day.id, { name: e.target.value })}
+                      onBlur={(e) => !e.target.value.trim() && updateDay(day.id, { name: 'Giorno' })}
+                    />
+                  </label>
+                  <div>
+                    <span className="label" id="color-label">
+                      Colore
+                    </span>
+                    <div className="swatches" role="group" aria-labelledby="color-label">
+                      {COLORS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          className="swatch"
+                          data-color={c}
+                          aria-pressed={day.color === c}
+                          aria-label={COLOR_NAMES[c]}
+                          onClick={() => updateDay(day.id, { color: c })}
+                        >
+                          {day.color === c && <Check size={20} strokeWidth={2.6} aria-hidden="true" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-text danger"
+                    disabled={days.length <= 1}
+                    onClick={() => setConfirm({ kind: 'day', day })}
+                  >
+                    <Trash2 size={18} aria-hidden="true" />
+                    Elimina giorno
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </>
       )}
 
-      <div className="plan-actions">
+      <div className="group plan-actions">
         <button
           type="button"
-          className="btn btn-secondary"
+          className="row"
           onClick={() => {
             setDayId(addDay())
-            setOpenEx(null)
+            setEditDay(true)
           }}
         >
-          <Plus size={20} aria-hidden="true" />
+          <span className="ex-icon">
+            <Plus size={22} aria-hidden="true" />
+          </span>
           Aggiungi un giorno
         </button>
-        <a className="btn btn-secondary" href="#/crea">
-          <Wand2 size={20} aria-hidden="true" />
+        <a className="row" href="#/crea">
+          <span className="ex-icon">
+            <Wand2 size={22} aria-hidden="true" />
+          </span>
           Crea una nuova scheda
         </a>
       </div>
 
       <h2 className="section-title">I tuoi dati</h2>
       <div className="group">
-        <button
-          type="button"
-          className="row"
-          disabled={days.length === 0}
-          onClick={() => setShareOpen(true)}
-        >
-          <Link2 size={22} aria-hidden="true" className="row-end" />
-          <span className="row-main">
-            <span className="row-title">Condividi la scheda con un link</span>
-            <span className="row-sub">Chi apre il link la importa subito, senza i tuoi pesi</span>
-          </span>
-        </button>
         <button type="button" className="row" onClick={exportBackup}>
           <Download size={22} aria-hidden="true" className="row-end" />
           <span className="row-main">
             <span className="row-title">Esporta un backup</span>
             <span className="row-sub">
-              {state.lastBackup ? `Ultimo backup ${relDay(state.lastBackup)}` : 'Non hai ancora fatto un backup'}
+              {state.lastBackup
+                ? `Ultimo backup il ${new Date(state.lastBackup).toLocaleDateString('it-IT', { dateStyle: 'medium' })}`
+                : 'Nessun backup'}
             </span>
           </span>
         </button>
@@ -252,7 +255,7 @@ export function Plan({ state }: { state: AppState }) {
           <Copy size={22} aria-hidden="true" className="row-end" />
           <span className="row-main">
             <span className="row-title">Copia la scheda come testo</span>
-            <span className="row-sub">Con gli ultimi pesi, nel formato delle tue note</span>
+            <span className="row-sub">Include gli ultimi pesi</span>
           </span>
         </button>
       </div>
@@ -266,12 +269,9 @@ export function Plan({ state }: { state: AppState }) {
           e.target.value = ''
         }}
       />
-      <p className="hint">
-        I dati restano salvati su questo telefono. Ogni tanto esporta un backup e tienilo in File o su
-        iCloud Drive.
-      </p>
+      <p className="muted">I dati restano solo su questo telefono.</p>
 
-      <ShareSheet open={shareOpen} days={days} onClose={() => setShareOpen(false)} />
+      <ShareSheet open={shareOpen && !confirm} days={days} onClose={() => setShareOpen(false)} />
 
       <Sheet open={!!confirm} onClose={() => setConfirm(null)} labelledBy="confirm-title">
         {confirm?.kind === 'exercise' && (
@@ -384,7 +384,7 @@ function ShareSheet({ open, days, onClose }: { open: boolean; days: Day[]; onClo
     const ok = await copyToClipboard(url)
     if (ok) {
       setCopied(true)
-      toast('Link copiato: chi lo apre importa la scheda')
+      toast('Link copiato')
     } else {
       toast('Non sono riuscito a copiare il link')
     }
@@ -470,57 +470,16 @@ function ExerciseEditor({
 }) {
   const update = (patch: Partial<Exercise>) => updateExercise(day.id, ex.id, patch)
   const current = iconFor(ex)
+  const [showIcons, setShowIcons] = useState(false)
 
   return (
     <div className="editor" id={`edit-${ex.id}`}>
-      <label>
-        <span className="label">Nome</span>
-        <input
-          className="text-input"
-          value={ex.name}
-          onChange={(e) => update({ name: e.target.value })}
-          onBlur={(e) => !e.target.value.trim() && update({ name: 'Esercizio' })}
-        />
-      </label>
-      <div>
-        <span className="label" id={`icon-${ex.id}`}>
-          Icona
-        </span>
-        <div className="icon-grid" role="group" aria-labelledby={`icon-${ex.id}`}>
-          {ICON_KEYS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="icon-choice"
-              aria-pressed={current === key}
-              aria-label={ICONS[key].label}
-              title={ICONS[key].label}
-              onClick={() => update({ icon: key })}
-            >
-              <Pictogram icon={key} size={30} />
-            </button>
-          ))}
-        </div>
-      </div>
-      <label>
-        <span className="label">Nota</span>
-        <input
-          className="text-input"
-          placeholder="Facoltativa, es. con straps"
-          value={ex.note ?? ''}
-          onChange={(e) => update({ note: e.target.value || undefined })}
-        />
-      </label>
-
       <div className="editor-row">
         <span>Serie</span>
         <Stepper value={ex.sets} min={1} max={10} step={1} label="serie" onChange={(v) => update({ sets: v })} />
       </div>
       <div className="editor-row">
-        <span>
-          Ripetizioni obiettivo
-          <small>{ex.target == null ? 'Nessun obiettivo, es. max' : 'Un numero unico'}</small>
-        </span>
+        <span>Ripetizioni{ex.target == null && <small>Senza obiettivo</small>}</span>
         <Stepper
           value={ex.target ?? 0}
           min={0}
@@ -544,10 +503,7 @@ function ExerciseEditor({
         />
       </div>
       <div className="editor-row">
-        <span>
-          Aumento di peso
-          <small>Proposto quando chiudi l'obiettivo</small>
-        </span>
+        <span>Aumento di peso</span>
         <Stepper
           value={ex.step}
           min={0}
@@ -559,11 +515,27 @@ function ExerciseEditor({
         />
       </div>
 
+      <label>
+        <span className="label">Nome</span>
+        <input
+          className="text-input"
+          value={ex.name}
+          onChange={(e) => update({ name: e.target.value })}
+          onBlur={(e) => !e.target.value.trim() && update({ name: 'Esercizio' })}
+        />
+      </label>
+      <label>
+        <span className="label">Nota</span>
+        <input
+          className="text-input"
+          placeholder="Facoltativa"
+          value={ex.note ?? ''}
+          onChange={(e) => update({ note: e.target.value || undefined })}
+        />
+      </label>
+
       <label className="editor-row">
-        <span>
-          Superset
-          <small>Due esercizi fatti in coppia</small>
-        </span>
+        <span>Superset</span>
         <input
           type="checkbox"
           className="switch"
@@ -593,7 +565,7 @@ function ExerciseEditor({
       <label className="editor-row">
         <span>
           Corpo libero
-          <small>Il peso diventa zavorra aggiunta</small>
+          <small>Indica solo la zavorra</small>
         </span>
         <input
           type="checkbox"
@@ -602,6 +574,34 @@ function ExerciseEditor({
           onChange={(e) => update({ bodyweight: e.target.checked || undefined })}
         />
       </label>
+
+      <button
+        type="button"
+        className="row change-icon"
+        aria-expanded={showIcons}
+        onClick={() => setShowIcons(!showIcons)}
+      >
+        <span className="row-main">Cambia icona</span>
+        <Pictogram icon={current} />
+        <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
+      </button>
+      {showIcons && (
+        <div className="icon-grid" role="group" aria-label="Icone degli esercizi">
+          {ICON_KEYS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="icon-choice"
+              aria-pressed={current === key}
+              aria-label={ICONS[key].label}
+              title={ICONS[key].label}
+              onClick={() => update({ icon: key })}
+            >
+              <Pictogram icon={key} size={30} />
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="editor-tools">
         <div>

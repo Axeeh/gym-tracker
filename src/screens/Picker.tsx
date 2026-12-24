@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Check, Plus, Search, X } from 'lucide-react'
 import { CATALOG, GROUPS, suggestedGroups, type CatalogItem, type Group } from '../catalog'
 import { guessIcon } from '../icons'
@@ -32,7 +32,30 @@ export function ExercisePicker({
   const suggested = useMemo(() => suggestedGroups(dayName), [dayName])
   const [filter, setFilter] = useState<Filter>(suggested.length ? 'consigliati' : 'tutti')
   const [query, setQuery] = useState('')
-  const [customName, setCustomName] = useState('')
+  const [customName, setCustomName] = useState<string | null>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const picker = useRef<HTMLDivElement>(null)
+  const searching = !!query.trim()
+
+  const showResults = () => {
+    const list = picker.current
+    const tools = list?.querySelector('.picker-tools')
+    if (!list || !tools) return
+    const offset = list.getBoundingClientRect().top - tools.getBoundingClientRect().top
+    if (offset < 0) window.scrollBy(0, offset)
+  }
+
+  const chooseFilter = (value: Filter) => {
+    setQuery('')
+    setFilter(value)
+    setCustomName(null)
+    showResults()
+  }
+
+  const startCustom = () => {
+    showResults()
+    setCustomName(query.trim())
+  }
 
   const sections = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -50,10 +73,12 @@ export function ExercisePicker({
   }, [query, filter, suggested])
 
   const addCustom = () => {
-    const name = customName.trim()
+    const name = customName?.trim()
     if (!name) return
     onAddCustom(name)
-    setCustomName('')
+    setCustomName(null)
+    setQuery('')
+    showResults()
   }
 
   const row = (item: CatalogItem) => {
@@ -68,13 +93,14 @@ export function ExercisePicker({
         disabled={isPresent}
         onClick={() => onToggle(item.id)}
       >
-        <span className="ex-icon small">
+        <span className="ex-icon">
           <Pictogram icon={item.icon} size={30} />
         </span>
         <span className="row-main">
           <span className="row-title">{item.name}</span>
           <span className="row-sub">
-            {isPresent ? 'Già nella scheda' : `${groupLabel(item.group)} · ${item.sets} serie`}
+            {searching && `${groupLabel(item.group)} · `}
+            {isPresent ? 'Già nella scheda' : `${item.sets} serie`}
           </span>
         </span>
         <span className="pick-mark" aria-hidden="true">
@@ -85,90 +111,125 @@ export function ExercisePicker({
   }
 
   return (
-    <div className="picker">
-      <div className="search">
-        <Search size={18} aria-hidden="true" />
-        <input
-          type="search"
-          className="text-input"
-          placeholder="Cerca un esercizio"
-          aria-label="Cerca un esercizio"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-
-      {!query.trim() && (
+    <div className="picker" ref={picker}>
+      <div className="picker-tools">
+        <div className="search">
+          <Search size={18} aria-hidden="true" />
+          <input
+            ref={search}
+            type="search"
+            className="text-input"
+            placeholder="Cerca esercizio"
+            aria-label="Cerca un esercizio"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setCustomName(null)
+              showResults()
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn-text"
+            aria-label="Crea esercizio"
+            aria-expanded={customName !== null}
+            onClick={() => customName === null ? startCustom() : setCustomName(null)}
+          >
+            <Plus size={18} aria-hidden="true" />
+            Crea
+          </button>
+        </div>
         <div className="chips" role="group" aria-label="Muscoli">
           {suggested.length > 0 && (
-            <button type="button" aria-pressed={filter === 'consigliati'} onClick={() => setFilter('consigliati')}>
+            <button type="button" aria-pressed={!searching && filter === 'consigliati'} onClick={() => chooseFilter('consigliati')}>
               Consigliati
             </button>
           )}
-          <button type="button" aria-pressed={filter === 'tutti'} onClick={() => setFilter('tutti')}>
+          <button type="button" aria-pressed={!searching && filter === 'tutti'} onClick={() => chooseFilter('tutti')}>
             Tutti
           </button>
           {GROUPS.map((g) => (
-            <button key={g.key} type="button" aria-pressed={filter === g.key} onClick={() => setFilter(g.key)}>
+            <button key={g.key} type="button" aria-pressed={!searching && filter === g.key} onClick={() => chooseFilter(g.key)}>
               {g.label}
             </button>
           ))}
         </div>
-      )}
+      </div>
 
-      {sections.map((sec) =>
-        sec.items.length ? (
-          <section key={sec.title} aria-label={sec.title}>
-            <h3 className="month">{sec.title}</h3>
-            <div className="group">{sec.items.map(row)}</div>
-          </section>
-        ) : (
-          <p key="none" className="hint">
-            Nessun esercizio con questo nome. Puoi crearlo qui sotto.
-          </p>
-        ),
-      )}
-
-      <h3 className="month">I tuoi esercizi</h3>
-      <div className="group">
-        {customs.map((c) => (
-          <div key={c.id} className="row">
-            <span className="ex-icon small">
-              <Pictogram icon={guessIcon(c.name)} size={30} />
-            </span>
-            <span className="row-main">
-              <span className="row-title">{c.name}</span>
-              <span className="row-sub">Creato da te</span>
-            </span>
-            <button
-              type="button"
-              className="icon-btn plain"
-              aria-label={`Togli ${c.name}`}
-              onClick={() => onRemoveCustom(c.id)}
-            >
-              <X size={20} aria-hidden="true" />
-            </button>
-          </div>
-        ))}
+      {customName !== null && (
         <form
-          className="row custom-row"
+          className="custom-row"
           onSubmit={(e) => {
             e.preventDefault()
             addCustom()
           }}
         >
           <input
+            autoFocus
             className="text-input"
-            placeholder={query.trim() ? query.trim() : 'Nome di un esercizio che non trovi'}
+            placeholder="Nome esercizio"
             aria-label="Nome del nuovo esercizio"
             value={customName}
             onChange={(e) => setCustomName(e.target.value)}
           />
-          <button type="submit" className="btn btn-secondary" disabled={!customName.trim()}>
+          <button type="submit" className="btn btn-primary" disabled={!customName.trim()}>
             Aggiungi
           </button>
+          <button
+            type="button"
+            className="icon-btn plain"
+            aria-label="Annulla creazione"
+            onClick={() => {
+              setCustomName(null)
+              requestAnimationFrame(() => search.current?.focus())
+            }}
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
         </form>
-      </div>
+      )}
+
+      {customs.length > 0 && !searching && (
+        <section>
+          <h2 className="month">I tuoi esercizi</h2>
+          <div className="group">
+            {customs.map((c, i) => (
+              <button
+                key={c.id}
+                type="button"
+                className="row pick-row"
+                aria-label={`Togli ${c.name}`}
+                onClick={() => onRemoveCustom(c.id)}
+              >
+                <span className="ex-icon">
+                  <Pictogram icon={guessIcon(c.name)} />
+                </span>
+                <span className="row-main row-title">{c.name}</span>
+                <span className="num">{picked.length + i + 1}</span>
+                <X size={20} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {sections.map((sec) =>
+        sec.items.length ? (
+          <section key={sec.title} aria-label={sec.title}>
+            <h2 className="month">{sec.title}</h2>
+            <div className="group">{sec.items.map(row)}</div>
+          </section>
+        ) : (
+          customName === null && (
+            <div key="none" className="empty">
+              <h2>Nessun risultato</h2>
+              <button type="button" className="btn btn-secondary" onClick={startCustom}>
+                Crea “{query.trim()}”
+              </button>
+            </div>
+          )
+        ),
+      )}
     </div>
   )
 }

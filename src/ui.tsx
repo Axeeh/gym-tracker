@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import type { ColorKey } from './types'
 import { parseNum } from './format'
@@ -56,7 +56,6 @@ export function NumberField({
   onChange,
   label,
   unit,
-  part,
   decimals,
   placeholder,
 }: {
@@ -64,7 +63,6 @@ export function NumberField({
   onChange: (v: number | null) => void
   label: string
   unit?: string
-  part?: string
   decimals?: boolean
   placeholder?: string
 }) {
@@ -76,14 +74,10 @@ export function NumberField({
   }, [value])
 
   return (
-    <label className="field">
-      {part && (
-        <span className="part" aria-hidden="true">
-          {part}
-        </span>
-      )}
+    <label className={`field${unit?.includes('\n') ? ' has-long-unit' : ''}`}>
       <input
         type="text"
+        style={{ '--chars': Math.max(1, (text || placeholder || '').length) } as CSSProperties}
         inputMode={decimals ? 'decimal' : 'numeric'}
         enterKeyHint="done"
         autoComplete="off"
@@ -143,7 +137,7 @@ export function StepField({
         disabled={base == null || base <= 0}
         onClick={() => base != null && onChange(Math.max(0, round(base - step)))}
       >
-        <Minus size={20} strokeWidth={2.4} aria-hidden="true" />
+        <Minus size={24} strokeWidth={2.4} aria-hidden="true" />
       </button>
       <NumberField value={value} onChange={onChange} {...field} />
       <button
@@ -151,7 +145,7 @@ export function StepField({
         aria-label={`Più ${what}`}
         onClick={() => onChange(round((base ?? 0) + step))}
       >
-        <Plus size={20} strokeWidth={2.4} aria-hidden="true" />
+        <Plus size={24} strokeWidth={2.4} aria-hidden="true" />
       </button>
     </div>
   )
@@ -170,8 +164,17 @@ export function Seg<T extends string>({
   onChange: (v: T) => void
   label: string
 }) {
+  const bar = useRef<HTMLDivElement>(null)
+
+  // Con molti giorni la barra scorre di lato: quello scelto resta in vista
+  useLayoutEffect(() => {
+    const el = bar.current
+    const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2
+  }, [value, options.length])
+
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div ref={bar} className="seg" role="group" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}

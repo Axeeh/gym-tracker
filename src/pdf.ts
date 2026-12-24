@@ -864,8 +864,8 @@ export function buildWorkoutPdf(
 
 const METRIC_UNIT: Record<Metric, string> = { carico: 'kg', volume: 'kg', ripetizioni: 'rip' }
 const METRIC_LABEL: Record<Metric, string> = {
-  carico: 'Carico',
-  volume: 'Volume',
+  carico: 'Peso max',
+  volume: 'Kg totali',
   ripetizioni: 'Ripetizioni',
 }
 
