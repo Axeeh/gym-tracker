@@ -7,7 +7,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 // funziona anche senza campo in palestra. La versione della cache cambia a
 // ogni build diversa, e il service worker vecchio viene sostituito.
 // La pagina si chiede prima alla rete (Netlify ci aggiunge cose dopo la build),
-// la copia salvata serve solo offline o con poco campo.
+// la copia salvata serve solo offline o con poco campo. Quella copia non si aggiorna mai da
+// sola: la pagina nuova arriva insieme ai suoi file, altrimenti offline resterebbe bianca.
 function serviceWorker(): Plugin {
   return {
     name: 'scheda-service-worker',
@@ -22,6 +23,7 @@ function serviceWorker(): Plugin {
       // Anche il contenuto dei file di public/: un'icona rifatta con lo stesso nome cambia versione
       const hash = createHash('sha256').update(files.join('|'))
       for (const f of publicFiles) hash.update(readFileSync(new URL(`./public/${f}`, import.meta.url)))
+      hash.update(readFileSync(new URL('./index.html', import.meta.url)))
       const version = hash.digest('hex').slice(0, 10)
       this.emitFile({
         type: 'asset',
@@ -54,15 +56,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return
   if (req.mode === 'navigate') {
-    // Rete prima, con 3 secondi di pazienza: poi la copia salvata, che si aggiorna a ogni apertura
-    const fresh = fetch('./', { cache: 'no-cache' }).then((res) => {
-      // La copia va fatta subito: la risposta originale la legge la pagina
-      if (res.ok) {
-        const copy = res.clone()
-        caches.open(CACHE).then((c) => c.put('./', copy))
-      }
-      return res
-    })
+    // Rete prima, con 3 secondi di pazienza: poi la copia salvata di questa versione
+    const fresh = fetch('./', { cache: 'no-cache' })
     const slow = new Promise((resolve) => setTimeout(resolve, 3000))
       .then(() => caches.match('./', { cacheName: CACHE, ignoreVary: true }))
     event.respondWith(

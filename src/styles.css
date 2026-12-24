@@ -567,6 +567,8 @@ a.row:active {
   justify-content: center;
   gap: 7px;
   min-width: 44px;
+  /* Un nome lunghissimo va a capo invece di uscire dalla barra */
+  max-width: 100%;
   min-height: 44px;
   padding: 0 12px;
   border: 0;
@@ -575,7 +577,7 @@ a.row:active {
   font-size: 1rem;
   font-weight: 600;
   color: var(--ink-2);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   transition:
     background-color var(--dur-fast) linear,
     color var(--dur-fast) linear;

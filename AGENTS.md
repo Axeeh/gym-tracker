@@ -50,7 +50,8 @@ Workout), `lucide-react` icons, Vitest for the logic. npm, not pnpm.
 - `src/screens/`: Home, Workout, History, Progress, Plan. Hash routing (`#/allenamento/push`)
   so it works on any static host.
 - `vite.config.ts` emits `dist/sw.js` with the precache list of the build (offline in
-  the gym). The cache name changes with every build.
+  the gym). The cache name changes with every build. Never write the page into the cache at
+  runtime: new HTML without its assets opens blank offline.
 
 ## Rules
 
