@@ -11,3 +11,7 @@ scripts/scheda-alessio.ts
 
 .claude/
 .DS_Store
+
+# Segreti
+.env*
+!.env.example
