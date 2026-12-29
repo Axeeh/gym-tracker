@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ChevronLeft,
   ChevronRight,
   Copy,
   Download,
@@ -28,8 +29,8 @@ import {
 import { toast } from '../flash'
 import { exportBackup, readBackup, realCount } from '../backup'
 import { buildShareUrl, copyToClipboard, encodePlan, nativeShareUrl } from '../share'
-import { selection } from '../device'
-import { Pictogram, Seg, Sheet, Stepper } from '../ui'
+import { go, replaceRoute } from '../device'
+import { Pictogram, Sheet, Stepper } from '../ui'
 import { ICON_KEYS, ICONS, iconFor } from '../icons'
 
 const COLOR_NAMES: Record<ColorKey, string> = {
@@ -41,32 +42,17 @@ const COLOR_NAMES: Record<ColorKey, string> = {
   rosa: 'Rosa',
 }
 
-type Confirm =
-  | { kind: 'exercise'; day: Day; ex: Exercise }
-  | { kind: 'day'; day: Day }
-  | { kind: 'import'; next: AppState }
-  | null
-
+// La scheda: un riquadro per giorno, i suoi esercizi si aprono con un tocco
 export function Plan({ state }: { state: AppState }) {
   const { days } = state
-  const [dayId, setDayIdState] = useState<string | undefined>(selection.planDayId ?? days[0]?.id)
-  const setDayId = (id: string | undefined) => {
-    selection.planDayId = id
-    setDayIdState(id)
-    setOpenEx(null)
-    setEditDay(false)
-  }
-  const day = days.find((d) => d.id === dayId) ?? days[0]
-  const [openEx, setOpenEx] = useState<string | null>(null)
-  const [editDay, setEditDay] = useState(false)
-  const [confirm, setConfirm] = useState<Confirm>(null)
+  const [next, setNext] = useState<AppState | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const onBackupFile = async (file: File | undefined) => {
     if (!file) return
-    const next = await readBackup(file)
-    if (next) setConfirm({ kind: 'import', next })
+    const backup = await readBackup(file)
+    if (backup) setNext(backup)
     else toast('Questo file non è un backup di Scheda')
   }
 
@@ -94,119 +80,24 @@ export function Plan({ state }: { state: AppState }) {
         </div>
       </header>
 
-      {day && (
-        <>
-          <Seg
-            label="Giorno"
-            value={day.id}
-            onChange={setDayId}
-            options={days.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
-          />
-
-          <div className="group exercises">
-            {day.exercises.map((ex, i) => {
-              const open = openEx === ex.id
-              return (
-                <div key={ex.id} className="row-wrap">
-                  <button
-                    type="button"
-                    className="row"
-                    aria-expanded={open}
-                    aria-controls={open ? `edit-${ex.id}` : undefined}
-                    onClick={() => setOpenEx(open ? null : ex.id)}
-                  >
-                    <span className="ex-icon">
-                      <Pictogram icon={iconFor(ex)} size={30} />
-                    </span>
-                    <span className="row-main">
-                      <span className="row-title">{ex.name || 'Senza nome'}</span>
-                      <span className="row-sub">
-                        {ex.sets} serie · {ex.target != null ? `${ex.target} rip` : 'rip libere'} · recupero {fmtClock(ex.rest)}
-                        {ex.parts && !/superset/i.test(ex.name) && ' · superset'}
-                      </span>
-                    </span>
-                    <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
-                  </button>
-                  {open && (
-                    <ExerciseEditor
-                      day={day}
-                      ex={ex}
-                      first={i === 0}
-                      lastOne={i === day.exercises.length - 1}
-                      onDelete={() => setConfirm({ kind: 'exercise', day, ex })}
-                    />
-                  )}
-                </div>
-              )
-            })}
-            <div className="row-wrap">
-              <a className="row add-row" href={`#/scheda/aggiungi/${day.id}`}>
-                <span className="ex-icon">
-                  <Plus size={22} aria-hidden="true" />
+      {days.length > 0 && (
+        <nav className="day-cards" aria-label="Giorni della scheda">
+          {days.map((d) => (
+            <a key={d.id} className="plate day-card" href={`#/scheda/${d.id}`} data-color={d.color}>
+              <span className="day-card-top">
+                <span className={`day-card-name${d.name.length > 12 ? ' is-long' : ''}`}>{d.name}</span>
+                <span className="day-card-count">{nEx(d.exercises.length)}</span>
+              </span>
+              {d.exercises.length > 0 && (
+                <span className="day-card-icons">
+                  {d.exercises.map((ex) => (
+                    <Pictogram key={ex.id} icon={iconFor(ex)} size={32} />
+                  ))}
                 </span>
-                Aggiungi esercizi
-              </a>
-            </div>
-            <div className="row-wrap">
-              <button
-                type="button"
-                className="row"
-                aria-expanded={editDay}
-                aria-controls={editDay ? 'day-editor' : undefined}
-                onClick={() => setEditDay(!editDay)}
-              >
-                <span className="ex-icon">
-                  <Pencil size={22} aria-hidden="true" />
-                </span>
-                <span className="row-main row-title">Modifica giorno</span>
-                <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
-              </button>
-              {editDay && (
-                <div className="editor" id="day-editor">
-                  <label>
-                    <span className="label">Nome del giorno</span>
-                    <input
-                      className="text-input"
-                      value={day.name}
-                      maxLength={24}
-                      onChange={(e) => updateDay(day.id, { name: e.target.value })}
-                      onBlur={(e) => !e.target.value.trim() && updateDay(day.id, { name: 'Giorno' })}
-                    />
-                  </label>
-                  <div>
-                    <span className="label" id="color-label">
-                      Colore
-                    </span>
-                    <div className="swatches" role="group" aria-labelledby="color-label">
-                      {COLORS.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          className="swatch"
-                          data-color={c}
-                          aria-pressed={day.color === c}
-                          aria-label={COLOR_NAMES[c]}
-                          onClick={() => updateDay(day.id, { color: c })}
-                        >
-                          {day.color === c && <Check size={20} strokeWidth={2.6} aria-hidden="true" />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-text danger"
-                    disabled={days.length <= 1}
-                    onClick={() => setConfirm({ kind: 'day', day })}
-                  >
-                    <Trash2 size={18} aria-hidden="true" />
-                    Elimina giorno
-                  </button>
-                </div>
               )}
-            </div>
-          </div>
-        </>
+            </a>
+          ))}
+        </nav>
       )}
 
       <div className="group plan-actions">
@@ -214,8 +105,8 @@ export function Plan({ state }: { state: AppState }) {
           type="button"
           className="row"
           onClick={() => {
-            setDayId(addDay())
-            setEditDay(true)
+            justAdded = addDay()
+            go(`/scheda/${justAdded}`)
           }}
         >
           <span className="ex-icon">
@@ -271,7 +162,188 @@ export function Plan({ state }: { state: AppState }) {
       />
       <p className="muted">I dati restano solo su questo telefono.</p>
 
-      <ShareSheet open={shareOpen && !confirm} days={days} onClose={() => setShareOpen(false)} />
+      <ShareSheet open={shareOpen && !next} days={days} onClose={() => setShareOpen(false)} />
+
+      <Sheet open={!!next} onClose={() => setNext(null)} labelledBy="confirm-title">
+        {next && (
+          <>
+            <h2 id="confirm-title">Sostituire i dati?</h2>
+            <p>
+              Il backup contiene {next.days.length} giorni e {realCount(next)}{' '}
+              allenamenti
+              {next.lastBackup ? `, salvato il ${fmtDate(next.lastBackup)}` : ''}. I
+              dati attuali di questo telefono ({realCount(state)} allenamenti) verranno sostituiti.
+            </p>
+            <div className="sheet-actions">
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  replaceState(next)
+                  setNext(null)
+                  toast('Backup importato')
+                }}
+              >
+                Sostituisci i dati
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => setNext(null)}>
+                Annulla
+              </button>
+            </div>
+          </>
+        )}
+      </Sheet>
+    </main>
+  )
+}
+
+type Confirm = { kind: 'exercise'; ex: Exercise } | { kind: 'day' } | null
+
+// Un giorno appena creato si apre con nome e colore gia' da modificare
+let justAdded: string | null = null
+
+export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
+  const { days } = state
+  const day = days.find((d) => d.id === dayId)
+  const [openEx, setOpenEx] = useState<string | null>(null)
+  const [editDay, setEditDay] = useState(justAdded === dayId)
+  const [confirm, setConfirm] = useState<Confirm>(null)
+
+  useEffect(() => {
+    justAdded = null
+  }, [])
+
+  if (!day) {
+    return (
+      <main className="screen">
+        <div className="empty">
+          <h2>Giorno non trovato</h2>
+          <a className="btn btn-secondary" href="#/scheda">
+            Torna alla scheda
+          </a>
+        </div>
+      </main>
+    )
+  }
+
+  return (
+    <main className="screen plan builder">
+      <div className="topbar">
+        <div className="topbar-row">
+          <a className="back" href="#/scheda">
+            <ChevronLeft size={26} aria-hidden="true" />
+            Scheda
+          </a>
+        </div>
+      </div>
+      <header className="head day-head" data-color={day.color}>
+        <span className="dot" aria-hidden="true" />
+        <h1>{day.name}</h1>
+      </header>
+
+      <div className="group exercises">
+        {day.exercises.map((ex, i) => {
+          const open = openEx === ex.id
+          return (
+            <div key={ex.id} className="row-wrap">
+              <button
+                type="button"
+                className="row"
+                aria-expanded={open}
+                aria-controls={open ? `edit-${ex.id}` : undefined}
+                onClick={() => setOpenEx(open ? null : ex.id)}
+              >
+                <span className="ex-icon">
+                  <Pictogram icon={iconFor(ex)} size={30} />
+                </span>
+                <span className="row-main">
+                  <span className="row-title">{ex.name || 'Senza nome'}</span>
+                  <span className="row-sub">
+                    {ex.sets} serie · {ex.target != null ? `${ex.target} rip` : 'rip libere'} · recupero {fmtClock(ex.rest)}
+                    {ex.parts && !/superset/i.test(ex.name) && ' · superset'}
+                  </span>
+                </span>
+                <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
+              </button>
+              {open && (
+                <ExerciseEditor
+                  day={day}
+                  ex={ex}
+                  first={i === 0}
+                  lastOne={i === day.exercises.length - 1}
+                  onDelete={() => setConfirm({ kind: 'exercise', ex })}
+                />
+              )}
+            </div>
+          )
+        })}
+        <div className="row-wrap">
+          <a className="row add-row" href={`#/scheda/aggiungi/${day.id}`}>
+            <span className="ex-icon">
+              <Plus size={22} aria-hidden="true" />
+            </span>
+            Aggiungi esercizi
+          </a>
+        </div>
+        <div className="row-wrap">
+          <button
+            type="button"
+            className="row"
+            aria-expanded={editDay}
+            aria-controls={editDay ? 'day-editor' : undefined}
+            onClick={() => setEditDay(!editDay)}
+          >
+            <span className="ex-icon">
+              <Pencil size={22} aria-hidden="true" />
+            </span>
+            <span className="row-main row-title">Modifica giorno</span>
+            <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
+          </button>
+          {editDay && (
+            <div className="editor" id="day-editor">
+              <label>
+                <span className="label">Nome del giorno</span>
+                <input
+                  className="text-input"
+                  value={day.name}
+                  maxLength={24}
+                  onChange={(e) => updateDay(day.id, { name: e.target.value })}
+                  onBlur={(e) => !e.target.value.trim() && updateDay(day.id, { name: 'Giorno' })}
+                />
+              </label>
+              <div>
+                <span className="label" id="color-label">
+                  Colore
+                </span>
+                <div className="swatches" role="group" aria-labelledby="color-label">
+                  {COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className="swatch"
+                      data-color={c}
+                      aria-pressed={day.color === c}
+                      aria-label={COLOR_NAMES[c]}
+                      onClick={() => updateDay(day.id, { color: c })}
+                    >
+                      {day.color === c && <Check size={20} strokeWidth={2.6} aria-hidden="true" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-text danger"
+                disabled={days.length <= 1}
+                onClick={() => setConfirm({ kind: 'day' })}
+              >
+                <Trash2 size={18} aria-hidden="true" />
+                Elimina giorno
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
 
       <Sheet open={!!confirm} onClose={() => setConfirm(null)} labelledBy="confirm-title">
         {confirm?.kind === 'exercise' && (
@@ -283,7 +355,7 @@ export function Plan({ state }: { state: AppState }) {
                 type="button"
                 className="btn btn-danger"
                 onClick={() => {
-                  deleteExercise(confirm.day.id, confirm.ex.id)
+                  deleteExercise(day.id, confirm.ex.id)
                   setOpenEx(null)
                   setConfirm(null)
                   toast('Esercizio eliminato')
@@ -299,9 +371,9 @@ export function Plan({ state }: { state: AppState }) {
         )}
         {confirm?.kind === 'day' && (
           <>
-            <h2 id="confirm-title">Eliminare “{confirm.day.name}”?</h2>
+            <h2 id="confirm-title">Eliminare “{day.name}”?</h2>
             <p>
-              Il giorno e i suoi esercizi ({confirm.day.exercises.length}) escono dalla scheda. Gli
+              Il giorno e i suoi esercizi ({day.exercises.length}) escono dalla scheda. Gli
               allenamenti già salvati restano nello storico.
             </p>
             <div className="sheet-actions">
@@ -309,41 +381,12 @@ export function Plan({ state }: { state: AppState }) {
                 type="button"
                 className="btn btn-danger"
                 onClick={() => {
-                  deleteDay(confirm.day.id)
-                  setDayId(days.find((d) => d.id !== confirm.day.id)?.id)
-                  setConfirm(null)
+                  replaceRoute('/scheda')
+                  deleteDay(day.id)
                   toast('Giorno eliminato')
                 }}
               >
                 Elimina giorno
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={() => setConfirm(null)}>
-                Annulla
-              </button>
-            </div>
-          </>
-        )}
-        {confirm?.kind === 'import' && (
-          <>
-            <h2 id="confirm-title">Sostituire i dati?</h2>
-            <p>
-              Il backup contiene {confirm.next.days.length} giorni e {realCount(confirm.next)}{' '}
-              allenamenti
-              {confirm.next.lastBackup ? `, salvato il ${fmtDate(confirm.next.lastBackup)}` : ''}. I
-              dati attuali di questo telefono ({realCount(state)} allenamenti) verranno sostituiti.
-            </p>
-            <div className="sheet-actions">
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => {
-                  replaceState(confirm.next)
-                  setDayId(confirm.next.days[0]?.id)
-                  setConfirm(null)
-                  toast('Backup importato')
-                }}
-              >
-                Sostituisci i dati
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setConfirm(null)}>
                 Annulla

@@ -1214,8 +1214,71 @@ a.row:active {
   overflow-wrap: anywhere;
 }
 
-.exercises {
-  margin-top: 12px;
+/* Un blocco pieno per giorno, come quello della Home: nome grande e i suoi esercizi in figura */
+.day-cards {
+  display: grid;
+  gap: 8px;
+}
+
+.day-card {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  min-height: 104px;
+  padding: 14px 18px;
+  text-decoration: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.day-card:active {
+  transform: scale(0.985);
+}
+
+.day-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.day-card-name {
+  min-width: 0;
+  font-size: 1.75rem;
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.day-card-name.is-long {
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+.day-card-count {
+  flex: none;
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+
+/* Una riga sola: le figure che non ci stanno vanno a capo e restano nascoste */
+.day-card-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  height: 32px;
+  margin-left: -3px;
+  overflow: hidden;
+}
+
+.day-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.day-head h1 {
+  min-width: 0;
 }
 
 .plan-actions {

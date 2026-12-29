@@ -5,7 +5,7 @@ import { nEx } from '../format'
 import { uid } from '../logic'
 import { catalogById, customExercise, fromCatalog } from '../catalog'
 import { addExercises } from '../store'
-import { go, selection } from '../device'
+import { go } from '../device'
 import { toast } from '../flash'
 import { ExercisePicker, type Custom } from './Picker'
 
@@ -36,10 +36,7 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
   )
   const count = picks.length + customs.length
 
-  const back = () => {
-    selection.planDayId = day.id
-    go('/scheda')
-  }
+  const back = () => go(`/scheda/${day.id}`)
 
   const confirm = () => {
     const used = new Set(state.days.flatMap((d) => d.exercises.map((ex) => ex.id)))
@@ -59,7 +56,7 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
           <div className="topbar-row">
             <button type="button" className="back" onClick={back}>
               <ChevronLeft size={26} aria-hidden="true" />
-              Scheda
+              {day.name}
             </button>
           </div>
         </div>

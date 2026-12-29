@@ -271,6 +271,14 @@ describe('formati e backup', () => {
   })
 })
 
+describe('percorsi della scheda', () => {
+  it('distingue elenco dei giorni, singolo giorno e aggiunta di esercizi', () => {
+    expect(parseHash('#/scheda')).toEqual({ name: 'plan' })
+    expect(parseHash('#/scheda/push')).toEqual({ name: 'planDay', dayId: 'push' })
+    expect(parseHash('#/scheda/aggiungi/push')).toEqual({ name: 'add', dayId: 'push' })
+  })
+})
+
 describe('icone', () => {
   it('ogni esercizio della scheda ha la sua icona', () => {
     const icons = Object.fromEntries(base().days.flatMap((d) => d.exercises).map((ex) => [ex.id, iconFor(ex)]))

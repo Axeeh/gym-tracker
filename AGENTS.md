@@ -47,6 +47,8 @@ Workout), `lucide-react` icons, Vitest for the logic. npm, not pnpm.
   only: `d`, thin cable strokes, head circles), `guessIcon` picks one from the exercise
   name, `iconFor` prefers the icon chosen in the editor. To review them as an image, write
   a small sheet SVG from `ICONS` and render it with `rsvg-convert`.
+- `src/screens/Plan.tsx`: `Plan` (`#/scheda`) lists the days as full-width `.plate` blocks stacked vertically
+  (name, count, pictograms of its exercises), so any number of days fits; `PlanDay` (`#/scheda/<dayId>`) holds that day's exercises and "Modifica giorno".
 - `src/screens/`: Home, Workout, History, Progress, Plan. Hash routing (`#/allenamento/push`)
   so it works on any static host.
 - `vite.config.ts` emits `dist/sw.js` with the precache list of the build (offline in
@@ -78,8 +80,9 @@ Workout), `lucide-react` icons, Vitest for the logic. npm, not pnpm.
   never lost; only when all are ticked does it remove the last one. At least one set stays.
 - Day colors: `[data-color]` tokens in `styles.css`, validated with the dataviz palette
   script (dark L 0.67, light L 0.62). Chart marks use `--day`; text never uses it.
-- **Look.** Lists sit on the ground with thin dividers, no cards; pictograms have no tile; buttons
-  are neutral. The day color appears only as the solid block (`.plate`: day to start on Home,
+- **Look.** Lists sit on the ground with thin dividers, no cards (only exception: the days in Scheda, solid
+  color blocks; Alessio rejected neutral grey cards there); pictograms have no tile; buttons
+  are neutral. The day color appears only as the solid block (`.plate`: day to start on Home, days in Scheda,
   current set in Workout), the dots, the week strip and the chart line. No helper text that
   restates a label, no badges, never two sheets open.
 - On the Mac, `node_modules` is a symlink to `node_modules.nosync/` (iCloud trick). `npm install`
@@ -105,4 +108,4 @@ Workout), `lucide-react` icons, Vitest for the logic. npm, not pnpm.
 
 `npm test`, `npm run build`, then check the dev server at mobile width (375) in dark and
 light: first launch (clear `localStorage` key `scheda.v1`), the builder, home, a workout
-with a ticked set, a superset, the progress chart, the plan editor.
+with a ticked set, a superset, the progress chart, the plan editor (list of days, then one day).
