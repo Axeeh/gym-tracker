@@ -61,6 +61,11 @@ Workout), `lucide-react` icons, Vitest for the logic. npm, not pnpm.
 - Supersets are exercises with `parts: [A, B]`; every set holds one entry per part.
   Keep that invariant in any new feature (chart, text export, records).
 - A set is saved only when ticked; ticking with empty reps fills in the target.
+- **Auto-close.** Two hours after the last ticked set (`STALE_MS`, `staleSessions` in `logic.ts`) a forgotten
+  workout is saved by itself. A closed PWA cannot run, so `useAutoClose` in `App.tsx` checks on open, on
+  return to the foreground and every minute. The session is dated at the last ticked set
+  (`draft.lastDoneAt`), also with "Termina". "Riapri allenamento" sets `reopenedAt`, which delays the
+  next auto-close and keeps the date. Without ticked sets nothing is saved and the draft stays open.
 - Changing a weight carries it to the following unticked sets that had the same weight
   (`applyEntry` in `logic.ts`); reps never propagate.
 - **Workout screen.** One exercise is open at a time (`ExerciseBlock`), the others are full-width

@@ -63,6 +63,11 @@ export type DraftExercise = {
 export type Draft = {
   dayId: string
   startedAt: string
+  // Quando hai spuntato l'ultima serie: e' la data con cui si salva l'allenamento.
+  // Assente nelle bozze nate prima di questo campo
+  lastDoneAt?: string
+  // Ultima attivita' dopo "Riapri": rimanda la chiusura automatica senza spostare la data
+  reopenedAt?: string
   exercises: Record<string, DraftExercise>
 }
 

@@ -32,7 +32,10 @@ export function Sheet({
       ref={ref}
       className="sheet"
       aria-labelledby={labelledBy}
-      onClose={onClose}
+      onClose={() => {
+        // L'evento arriva in ritardo: se intanto il foglio si e' riaperto, non va richiuso
+        if (!ref.current?.open) onClose()
+      }}
       onClick={(e) => {
         // tocco fuori dal foglio = chiudi
         const r = e.currentTarget.getBoundingClientRect()

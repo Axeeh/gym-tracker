@@ -1,10 +1,18 @@
 import { useEffect, useRef } from 'react'
 import { ClipboardList, Dumbbell, FileDown, History as HistoryIcon, TrendingUp } from 'lucide-react'
-import { didSaveFail, getState, replacePlan, restorePlan, useAppState } from './store'
-import { replaceRoute, selection, useRoute, type Route } from './device'
-import { showImport, showResult, toast, useImportNotice, useResult } from './flash'
-import { sessionSetCount, sessionVolume } from './logic'
-import { fmtKg, fmtNum, nDays, nEx } from './format'
+import {
+  closeStaleDraft,
+  didSaveFail,
+  getState,
+  reopenDraft,
+  replacePlan,
+  restorePlan,
+  useAppState,
+} from './store'
+import { go, parseHash, replaceRoute, selection, useRoute, type Route } from './device'
+import { getResult, showImport, showResult, toast, useImportNotice, useResult } from './flash'
+import { sessionSetCount, sessionVolume, staleSessions } from './logic'
+import { fmtKg, fmtNum, nDays, nEx, relDay } from './format'
 import { realCount } from './backup'
 import { decodePlan, extractShareToken, linkImportedPlan, plansEqual } from './share'
 import { exportSessionPdf } from './pdf'
@@ -30,6 +38,8 @@ export default function App() {
   const route = useRoute()
   const importingRef = useRef<string | null>(null)
   const shareToken = route.name === 'import' ? route.token : extractShareToken(location)
+
+  useAutoClose(shareToken !== null, route.name)
 
   useEffect(() => {
     if (shareToken === null) {
@@ -128,6 +138,40 @@ export default function App() {
   }
 }
 
+// Un allenamento dimenticato aperto si salva da solo. Da chiusa l'app non puo' fare niente: si
+// controlla all'apertura, quando torna in primo piano e ogni minuto mentre resta aperta
+function useAutoClose(importing: boolean, screenName: Route['name']) {
+  const result = useResult()
+
+  useEffect(() => {
+    // Una scheda importata sostituisce le bozze: prima si mettono in salvo, senza riepilogo
+    if (importing) {
+      while (closeStaleDraft());
+      return
+    }
+    const check = () => {
+      if (document.visibilityState !== 'visible' || getResult()) return
+      const route = parseHash(location.hash)
+      // Mai due fogli aperti. Quelli dell'allenamento spariscono con la sua schermata
+      if (route.name !== 'workout' && document.querySelector('dialog[open]')) return
+      // Se ti stai allenando, un altro giorno rimasto aperto aspetta che tu esca
+      if (route.name === 'workout' && !staleSessions(getState()).some((s) => s.dayId === route.dayId)) return
+      const closed = closeStaleDraft()
+      if (!closed) return
+      if (route.name === 'workout') replaceRoute('/')
+      showResult(closed)
+    }
+    check()
+    const timer = setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+    // anche quando chiudi il riepilogo o cambi schermata: potrebbe essercene un altro
+  }, [importing, result, screenName])
+}
+
 // Conferma mostrata dopo l'importazione automatica di una scheda da link
 function ImportSheet() {
   const imp = useImportNotice()
@@ -192,6 +236,7 @@ function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] })
         {s && result && (
           <>
             <h2 id="result-title">{s.dayName} salvato</h2>
+            {result.draft && <p>Era rimasto aperto. Ultima serie: {relDay(s.date)}.</p>}
             <dl className="sheet-stats">
               <div>
                 <dt>serie</dt>
@@ -229,6 +274,19 @@ function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] })
               <button type="button" className="btn btn-primary" onClick={close}>
                 Chiudi
               </button>
+              {result.draft && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    reopenDraft(s, result.draft!)
+                    close()
+                    go(`/allenamento/${encodeURIComponent(s.dayId)}`)
+                  }}
+                >
+                  Riapri allenamento
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-secondary"

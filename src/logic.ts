@@ -214,6 +214,37 @@ export function draftToSession(
   }
 }
 
+// ---------- chiusura automatica ----------
+
+// Dopo quanto tempo dall'ultima serie spuntata un allenamento si considera finito
+export const STALE_MS = 2 * 36e5
+
+// Una serie appena spuntata. In un allenamento riaperto la data resta quella di allora
+export function markActivity(draft: Draft, now = new Date()): Draft {
+  const at = now.toISOString()
+  return draft.reopenedAt ? { ...draft, reopenedAt: at } : { ...draft, lastDoneAt: at }
+}
+
+// Con quale data si salva: l'ultima serie spuntata, non il momento in cui premi Termina
+export function draftEnd(draft: Draft, includeAll: boolean, now = new Date()): Date {
+  return !includeAll && draft.lastDoneAt ? new Date(draft.lastDoneAt) : now
+}
+
+// Gli allenamenti dimenticati aperti, dal piu' vecchio, gia' pronti da salvare. Senza serie spuntate
+// non si chiude da solo: non c'e' niente di certo da mettere nello storico
+export function staleSessions(state: AppState, now = new Date()): Session[] {
+  const stale: Session[] = []
+  for (const day of state.days) {
+    const draft = state.drafts[day.id]
+    if (!draft) continue
+    const active = draft.reopenedAt ?? draft.lastDoneAt ?? draft.startedAt
+    if (!(now.getTime() - Date.parse(active) >= STALE_MS)) continue
+    const session = draftToSession(day, draft, false, new Date(draft.lastDoneAt ?? draft.startedAt))
+    if (session.exercises.length) stale.push(session)
+  }
+  return byDateAsc(stale)
+}
+
 export function sessionSetCount(s: Session) {
   return s.exercises.reduce((n, ex) => n + ex.sets.length, 0)
 }
