@@ -199,6 +199,13 @@ export function Plan({ state }: { state: AppState }) {
 
 type Confirm = { kind: 'exercise'; ex: Exercise } | { kind: 'day' } | null
 
+// Un editor che si apre in fondo allo schermo resterebbe coperto: la pagina scorre quanto basta per
+// vederlo. Se e' piu' alto dello schermo, la sua riga va in cima
+const revealEditor = (el: HTMLElement | null) => {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  el?.parentElement?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+}
+
 // Un giorno appena creato si apre con nome e colore gia' da modificare
 let justAdded: string | null = null
 
@@ -300,7 +307,7 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
             <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
           </button>
           {editDay && (
-            <div className="editor" id="day-editor">
+            <div className="editor" id="day-editor" ref={revealEditor}>
               <label>
                 <span className="label">Nome del giorno</span>
                 <input
@@ -516,7 +523,7 @@ function ExerciseEditor({
   const [showIcons, setShowIcons] = useState(false)
 
   return (
-    <div className="editor" id={`edit-${ex.id}`}>
+    <div className="editor" id={`edit-${ex.id}`} ref={revealEditor}>
       <div className="editor-row">
         <span>Serie</span>
         <Stepper value={ex.sets} min={1} max={10} step={1} label="serie" onChange={(v) => update({ sets: v })} />

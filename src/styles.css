@@ -378,6 +378,8 @@ a.row:active {
 }
 
 .row-wrap {
+  /* Quando si apre l'editor: sotto la barra in alto, sopra quella in basso */
+  scroll-margin-block: calc(env(safe-area-inset-top) + 52px) calc(env(safe-area-inset-bottom) + 72px);
   position: relative;
 }
 
