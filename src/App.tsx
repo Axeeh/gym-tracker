@@ -9,7 +9,7 @@ import {
   restorePlan,
   useAppState,
 } from './store'
-import { go, parseHash, replaceRoute, selection, useRoute, type Route } from './device'
+import { go, parseHash, replaceRoute, useRoute, type Route } from './device'
 import { getResult, showImport, showResult, toast, useImportNotice, useResult } from './flash'
 import { sessionSetCount, sessionVolume, staleSessions } from './logic'
 import { fmtKg, fmtNum, nDays, nEx, relDay } from './format'
@@ -21,7 +21,7 @@ import { Home } from './screens/Home'
 import { Workout } from './screens/Workout'
 import { History } from './screens/History'
 import { Progress } from './screens/Progress'
-import { Plan } from './screens/Plan'
+import { Plan, PlanDay } from './screens/Plan'
 import { Welcome } from './screens/Welcome'
 import { Builder } from './screens/Builder'
 import { AddExercises } from './screens/AddExercises'
@@ -65,7 +65,6 @@ export default function App() {
       const changed = !prevPlan || !plansEqual(prevPlan.days, linked)
 
       replacePlan(linked)
-      selection.planDayId = linked[0]?.id
       replaceRoute('/')
       showImport({
         days: linked,
@@ -101,7 +100,7 @@ export default function App() {
       {!fullScreen && (
         <nav className="tabbar" aria-label="Sezioni">
           {TABS.map(({ href, name, label, Icon }) => {
-            const current = route.name === name
+            const current = route.name === name || (name === 'plan' && route.name === 'planDay')
             return (
               <a key={name} className="tab" href={href} aria-current={current ? 'page' : undefined}>
                 <Icon size={24} strokeWidth={current ? 2.4 : 1.8} aria-hidden="true" />
@@ -128,6 +127,8 @@ export default function App() {
         return <History state={state} />
       case 'plan':
         return <Plan state={state} />
+      case 'planDay':
+        return <PlanDay key={route.dayId} state={state} dayId={route.dayId} />
       case 'builder':
         return <Builder state={state} />
       case 'add':
@@ -208,7 +209,6 @@ function ImportSheet() {
                 className="btn btn-secondary"
                 onClick={() => {
                   restorePlan(imp.previous!.days, imp.previous!.drafts)
-                  selection.planDayId = imp.previous!.days[0]?.id
                   close()
                   toast('Scheda precedente ripristinata')
                 }}

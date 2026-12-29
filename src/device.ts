@@ -8,6 +8,7 @@ export type Route =
   | { name: 'progress' }
   | { name: 'history' }
   | { name: 'plan' }
+  | { name: 'planDay'; dayId: string }
   | { name: 'builder' }
   | { name: 'add'; dayId: string }
   | { name: 'import'; token: string }
@@ -27,6 +28,7 @@ export function parseHash(hash: string): Route {
   if (first === 'storico') return { name: 'history' }
   if (first === 'scheda' && second === 'aggiungi' && third)
     return { name: 'add', dayId: safeDecode(third) }
+  if (first === 'scheda' && second) return { name: 'planDay', dayId: safeDecode(second) }
   if (first === 'scheda') return { name: 'plan' }
   if (first === 'crea') return { name: 'builder' }
   if (first === 'importa') return { name: 'import', token: second ? safeDecode(second) : '' }
@@ -45,9 +47,6 @@ export function useRoute() {
   }, [])
   return route
 }
-
-// Scelte da ricordare tra una schermata e l'altra
-export const selection: { planDayId?: string } = {}
 
 export const go = (path: string) => {
   location.hash = path
