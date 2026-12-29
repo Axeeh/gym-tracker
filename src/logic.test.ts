@@ -3,15 +3,18 @@ import { freshState, noteSessions, templateState } from './seed'
 import {
   applyEntry,
   createDraft,
+  draftEnd,
   draftToSession,
   dropSet,
   isStarted,
+  markActivity,
   newRecords,
   nextDayId,
   normalizeState,
   prefillSets,
   progressionFor,
   progressSeries,
+  staleSessions,
   syncDraft,
 } from './logic'
 import { fmtSets, parseNum, planAsText, relDay } from './format'
@@ -324,6 +327,67 @@ describe('catalogo', () => {
     expect(suggestedGroups('Pull')).toContain('schiena')
     expect(suggestedGroups('Legs')).toContain('gambe')
     expect(suggestedGroups('Giorno A')).toEqual([])
+  })
+})
+
+describe('chiusura automatica', () => {
+  const start = new Date('2026-09-28T18:00:00')
+  const last = new Date('2026-09-28T18:50:00')
+  const at = (min: number) => new Date(last.getTime() + min * 60000)
+  const inProgress = (dayId = 'push') => {
+    const s = base()
+    const day = s.days.find((d) => d.id === dayId)!
+    const draft = createDraft(day, s.sessions, start)
+    draft.exercises[day.exercises[0].id].sets[0].done = true
+    s.drafts[dayId] = markActivity(draft, last)
+    return s
+  }
+
+  it('si chiude 2 ore dopo l’ultima serie, con la data e la durata di allora', () => {
+    const s = inProgress()
+    expect(staleSessions(s, at(119))).toEqual([])
+    const closed = staleSessions(s, at(60 * 40))[0]
+    expect(closed.date).toBe(last.toISOString())
+    expect(closed.durationMin).toBe(50)
+    expect(closed.exercises).toHaveLength(1)
+    expect(closed.exercises[0].sets).toHaveLength(1)
+  })
+
+  it('senza serie spuntate non salva niente', () => {
+    const s = base()
+    const draft = createDraft(push(s), s.sessions, start)
+    draft.exercises['chest-press'].sets = applyEntry(draft.exercises['chest-press'].sets, 0, 0, 'w', 50)
+    s.drafts.push = draft
+    expect(staleSessions(s, at(60 * 40))).toEqual([])
+  })
+
+  it('una bozza di prima dell’aggiornamento usa l’ora di inizio, senza durata', () => {
+    const s = inProgress()
+    delete s.drafts.push.lastDoneAt
+    const closed = staleSessions(s, at(60 * 40))[0]
+    expect(closed.date).toBe(start.toISOString())
+    expect(closed.durationMin).toBeUndefined()
+  })
+
+  it('riaperto, resta aperto altre 2 ore e tiene la data di allora', () => {
+    const s = inProgress()
+    s.drafts.push.reopenedAt = at(600).toISOString()
+    expect(staleSessions(s, at(601))).toEqual([])
+    s.drafts.push = markActivity(s.drafts.push, at(700))
+    expect(staleSessions(s, at(819))).toEqual([])
+    expect(staleSessions(s, at(820))[0].date).toBe(last.toISOString())
+  })
+
+  it('se ce n’è più di uno parte dal più vecchio', () => {
+    const s = inProgress('push')
+    s.drafts.pull = { ...inProgress('pull').drafts.pull, lastDoneAt: at(-1440).toISOString() }
+    expect(staleSessions(s, at(600)).map((x) => x.dayId)).toEqual(['pull', 'push'])
+  })
+
+  it('anche con Termina vale la data dell’ultima serie', () => {
+    const { push: draft } = inProgress().drafts
+    expect(draftEnd(draft, false, at(60)).getTime()).toBe(last.getTime())
+    expect(draftEnd(draft, true, at(60)).getTime()).toBe(at(60).getTime())
   })
 })
 

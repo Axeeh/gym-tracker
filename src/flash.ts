@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { AppState, Day, Session } from './types'
+import type { AppState, Day, Draft, Session } from './types'
 import type { RecordHit } from './logic'
 
 // Piccoli store per messaggi temporanei: toast, riepilogo di fine allenamento e scheda importata
@@ -33,10 +33,12 @@ export function toast(text: string) {
 
 export const useToast = () => useSyncExternalStore(toastSignal.subscribe, toastSignal.get)
 
-export type Result = { session: Session; records: RecordHit[] } | null
+// draft presente = chiuso da solo, e si puo' riaprire
+export type Result = { session: Session; records: RecordHit[]; draft?: Draft } | null
 const resultSignal = createSignal<Result>(null)
 
 export const showResult = (r: Result) => resultSignal.set(r)
+export const getResult = () => resultSignal.get()
 export const useResult = () => useSyncExternalStore(resultSignal.subscribe, resultSignal.get)
 
 export type ImportNotice = {

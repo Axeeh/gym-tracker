@@ -5,11 +5,14 @@ import {
   applyEntry,
   COLORS,
   createDraft,
+  draftEnd,
   draftToSession,
   isStarted,
   dropSet,
+  markActivity,
   newRecords,
   normalizeState,
+  staleSessions,
   syncDraft,
   uid,
   type RecordHit,
@@ -137,7 +140,7 @@ export function toggleDone(dayId: string, exId: string, setIdx: number): boolean
   let nowDone = false
   set((s) => {
     const ex = findDay(s, dayId)?.exercises.find((e) => e.id === exId)
-    return mapDraftExercise(s, dayId, exId, (d) => ({
+    const next = mapDraftExercise(s, dayId, exId, (d) => ({
       ...d,
       sets: d.sets.map((row, i) => {
         if (i !== setIdx) return row
@@ -149,6 +152,10 @@ export function toggleDone(dayId: string, exId: string, setIdx: number): boolean
         return { e, done: nowDone }
       }),
     }))
+    const draft = next.drafts[dayId]
+    return nowDone && draft
+      ? { ...next, drafts: { ...next.drafts, [dayId]: markActivity(draft) } }
+      : next
   })
   return nowDone
 }
@@ -203,14 +210,42 @@ export function finishDraft(
   const day = findDay(s, dayId)
   const draft = s.drafts[dayId]
   if (!day || !draft) return null
-  const session = draftToSession(day, draft, includeAll)
-  const records = newRecords(session, s.sessions)
+  const session = draftToSession(day, draft, includeAll, draftEnd(draft, includeAll))
+  return { session, records: saveSession(session) }
+}
+
+// Salva l'allenamento al posto della bozza del suo giorno
+function saveSession(session: Session): RecordHit[] {
+  const records = newRecords(
+    session,
+    state.sessions.filter((x) => x.date < session.date),
+  )
   set((cur) => {
     const drafts = { ...cur.drafts }
-    delete drafts[dayId]
+    delete drafts[session.dayId]
     return { ...cur, drafts, sessions: [...cur.sessions, session] }
   })
-  return { session, records }
+  return records
+}
+
+// Chiude un allenamento dimenticato aperto, uno per volta. Restituisce anche la bozza, per riaprirlo
+export function closeStaleDraft(): { session: Session; records: RecordHit[]; draft: Draft } | null {
+  const session = staleSessions(state)[0]
+  if (!session) return null
+  const draft = state.drafts[session.dayId]
+  return { session, records: saveSession(session), draft }
+}
+
+// Annulla la chiusura automatica: l'allenamento torna in corso com'era
+export function reopenDraft(session: Session, draft: Draft) {
+  set((s) => ({
+    ...s,
+    sessions: s.sessions.filter((x) => x.id !== session.id),
+    drafts: {
+      ...s.drafts,
+      [session.dayId]: { ...draft, lastDoneAt: session.date, reopenedAt: new Date().toISOString() },
+    },
+  }))
 }
 
 // ---------- scheda ----------
