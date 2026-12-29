@@ -1,5 +1,5 @@
-# Pubblicazione su Netlify: ogni push su main viene costruito e pubblicato da Netlify.
-# Se un test fallisce la build si ferma e resta online la versione di prima
+# Netlify deploy: every push to main runs tests, builds, and publishes dist/.
+# A failing test blocks the deploy and keeps the previous production build live.
 [build]
   command = "npm test && npm run build"
   publish = "dist"
@@ -7,7 +7,7 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# Pagina e service worker sempre ricontrollati, cosi' gli aggiornamenti arrivano subito
+# Always revalidate the entry page and service worker so updates arrive promptly
 [[headers]]
   for = "/"
   [headers.values]
@@ -29,7 +29,7 @@
     Cache-Control = "no-cache"
     Content-Type = "application/manifest+json"
 
-# I file in assets/ hanno l'hash nel nome: si possono tenere per sempre
+# Hashed files in assets/ can be cached indefinitely
 [[headers]]
   for = "/assets/*"
   [headers.values]

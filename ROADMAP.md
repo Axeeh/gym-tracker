@@ -1,24 +1,17 @@
 # Roadmap
 
-Idee e possibili evoluzioni di **Rep**, da valutare prima di passare allo sviluppo.
+Ideas and potential directions for **Rep** to evaluate before moving into development. Feedback and design discussions are welcome via GitHub Issues.
 
-## Idee da valutare
+## Ideas Under Consideration
 
-- [ ] **Confronto progressi con chi ha iniziato nello stesso periodo**
-  Aggiungere un modo per confrontare i propri progressi con quelli di altre persone che hanno iniziato palestra nello stesso periodo (stessa anzianità di allenamento / coorte).
-  - **Punti da decidere**:
-    - *Come ottenere il riferimento*: oggi l'app vive solo in `localStorage` senza account né server. Opzioni possibili: benchmark anonimi/statici per fascia di anzianità, raccolta anonima opt-in con un piccolo backend, oppure confronto diretto tra amici tramite link/export.
-    - *Cosa confrontare*: crescita percentuale nel tempo (anche con schede diverse), singoli esercizi del catalogo (stesso `id`), oppure carichi rapportati al peso corporeo.
-    - *Impostazione*: restare fedeli allo stile sobrio dell'app (riferimento utile e leggibile, senza classifiche aggressive o gamification).
+- [ ] **Cohort progress comparison (same training tenure)**
+  Add a way to compare progress against other lifters who started training around the same time (same training age / cohort).
+  - **Open design questions:**
+    - *Reference data source:* Rep currently lives entirely in `localStorage` with no accounts or backend. Possible approaches include static anonymous reference benchmarks by tenure bracket, opt-in anonymous aggregation with a minimal backend, or direct peer-to-peer comparisons with friends via shared links/exports.
+    - *What to compare:* Percentage progression over time (works across different splits), matching catalog exercises (same catalog `id`), or loads normalized by bodyweight.
+    - *Tone & presentation:* Stay true to Rep's calm aesthetic — useful, legible context without aggressive leaderboards or gamification.
 
-- [ ] **Schede sperimentali**
-  Creare una scheda da zero o duplicare quella attuale per provare giorni, esercizi e serie diversi, mantenendo la possibilità di tornare alla scheda abituale.
-  - Da decidere come mostrare nello storico e nei progressi gli allenamenti fatti con una scheda sperimentale.
-
-- [ ] **Usare Rep con un'AI (Claude, ChatGPT)**
-  Far leggere scheda e storico a un'AI per avere consigli o una scheda nuova, da riportare poi nell'app.
-  - **Primo passo, senza server**: un pulsante "Copia per l'AI" con scheda e storico in testo da incollare in chat, e l'importazione della scheda che l'AI restituisce. I dati restano sul telefono finché non li incolla l'utente.
-  - **Eventuale passo successivo, server MCP**: l'AI si collega direttamente, come già fanno Hevy e Liftosaur. Richiede account, database e sincronizzazione, quindi solo se il primo passo viene usato davvero.
-  - **Punti da decidere**:
-    - *Formato della scheda da importare*: deve essere facile da scrivere per l'AI e controllato dall'app prima di salvare, usando gli `id` del catalogo per ritrovare lo storico degli esercizi.
-    - *Importazione*: sostituire la scheda attuale o salvarla come scheda sperimentale (vedi sopra). Lo storico non si tocca in nessun caso.
+- [ ] **Experimental plans**
+  Create a new plan from scratch or duplicate the current one to test different splits, exercises, and set schemes while keeping the ability to switch back to your main plan.
+  - **Open design questions:**
+    - How to display sessions logged under an experimental plan inside History and Progress charts without muddying long-term trends.

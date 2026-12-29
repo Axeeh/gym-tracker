@@ -1,16 +1,25 @@
 import { useMemo, useRef, useState } from 'react'
 import { Check, Plus, Search, X } from 'lucide-react'
-import { CATALOG, GROUPS, searchCatalog, suggestedGroups, type CatalogItem, type Group } from '../catalog'
+import {
+  CATALOG,
+  GROUPS,
+  catalogName,
+  groupLabel,
+  searchCatalog,
+  suggestedGroups,
+  type CatalogItem,
+  type Group,
+} from '../catalog'
+import { nSets } from '../format'
 import { guessIcon } from '../icons'
+import { useI18n } from '../i18n'
 import { Pictogram } from '../ui'
 
 export type Custom = { id: string; name: string }
 
-type Filter = 'consigliati' | 'tutti' | Group
+type Filter = 'suggested' | 'all' | Group
 
-const groupLabel = (g: Group) => GROUPS.find((x) => x.key === g)!.label
-
-// Elenco degli esercizi del catalogo da spuntare, con ricerca e filtro per muscolo
+// Selectable list of catalog exercises with live search and muscle-group filter chips
 export function ExercisePicker({
   dayName,
   picked,
@@ -23,14 +32,15 @@ export function ExercisePicker({
   dayName: string
   picked: string[]
   onToggle: (id: string) => void
-  // Esercizi del catalogo gia' presenti nel giorno
+  // Catalog exercise IDs already present in this day
   present?: Set<string>
   customs: Custom[]
   onAddCustom: (name: string) => void
   onRemoveCustom: (id: string) => void
 }) {
+  const { lang, t } = useI18n()
   const suggested = useMemo(() => suggestedGroups(dayName), [dayName])
-  const [filter, setFilter] = useState<Filter>(suggested.length ? 'consigliati' : 'tutti')
+  const [filter, setFilter] = useState<Filter>(suggested.length ? 'suggested' : 'all')
   const [query, setQuery] = useState('')
   const [customName, setCustomName] = useState<string | null>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -60,17 +70,16 @@ export function ExercisePicker({
   const sections = useMemo(() => {
     const q = query.trim()
     if (q) {
-      const hits = searchCatalog(q)
-      return [{ title: hits.length ? 'Risultati' : '', items: hits }]
+      const hits = searchCatalog(q, lang)
+      return [{ title: hits.length ? t.picker.results : '', items: hits }]
     }
-    const groups: Group[] =
-      filter === 'consigliati'
-        ? suggested
-        : filter === 'tutti'
-          ? GROUPS.map((g) => g.key)
-          : [filter]
-    return groups.map((g) => ({ title: groupLabel(g), items: CATALOG.filter((c) => c.group === g) }))
-  }, [query, filter, suggested])
+    const groups: readonly Group[] =
+      filter === 'suggested' ? suggested : filter === 'all' ? GROUPS : [filter]
+    return groups.map((g) => ({
+      title: groupLabel(g, lang),
+      items: CATALOG.filter((c) => c.group === g),
+    }))
+  }, [query, filter, suggested, lang, t])
 
   const addCustom = () => {
     const name = customName?.trim()
@@ -97,14 +106,20 @@ export function ExercisePicker({
           <Pictogram icon={item.icon} size={30} />
         </span>
         <span className="row-main">
-          <span className="row-title">{item.name}</span>
+          <span className="row-title">{catalogName(item, lang)}</span>
           <span className="row-sub">
-            {searching && `${groupLabel(item.group)} · `}
-            {isPresent ? 'Già nella scheda' : `${item.sets} serie`}
+            {searching && `${groupLabel(item.group, lang)} · `}
+            {isPresent ? t.picker.alreadyInPlan : nSets(item.sets, lang)}
           </span>
         </span>
         <span className="pick-mark" aria-hidden="true">
-          {order >= 0 ? <span className="num">{order + 1}</span> : isPresent ? <Check size={18} /> : <Plus size={18} />}
+          {order >= 0 ? (
+            <span className="num">{order + 1}</span>
+          ) : isPresent ? (
+            <Check size={18} />
+          ) : (
+            <Plus size={18} />
+          )}
         </span>
       </button>
     )
@@ -119,8 +134,8 @@ export function ExercisePicker({
             ref={search}
             type="search"
             className="text-input"
-            placeholder="Cerca esercizio"
-            aria-label="Cerca un esercizio"
+            placeholder={t.picker.searchPlaceholder}
+            aria-label={t.picker.searchLabel}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
@@ -131,26 +146,39 @@ export function ExercisePicker({
           <button
             type="button"
             className="btn btn-text"
-            aria-label="Crea esercizio"
+            aria-label={t.picker.createLabel}
             aria-expanded={customName !== null}
-            onClick={() => customName === null ? startCustom() : setCustomName(null)}
+            onClick={() => (customName === null ? startCustom() : setCustomName(null))}
           >
             <Plus size={18} aria-hidden="true" />
-            Crea
+            {t.picker.create}
           </button>
         </div>
-        <div className="chips" role="group" aria-label="Muscoli">
+        <div className="chips" role="group" aria-label={t.picker.musclesLabel}>
           {suggested.length > 0 && (
-            <button type="button" aria-pressed={!searching && filter === 'consigliati'} onClick={() => chooseFilter('consigliati')}>
-              Consigliati
+            <button
+              type="button"
+              aria-pressed={!searching && filter === 'suggested'}
+              onClick={() => chooseFilter('suggested')}
+            >
+              {t.picker.suggested}
             </button>
           )}
-          <button type="button" aria-pressed={!searching && filter === 'tutti'} onClick={() => chooseFilter('tutti')}>
-            Tutti
+          <button
+            type="button"
+            aria-pressed={!searching && filter === 'all'}
+            onClick={() => chooseFilter('all')}
+          >
+            {t.picker.all}
           </button>
           {GROUPS.map((g) => (
-            <button key={g.key} type="button" aria-pressed={!searching && filter === g.key} onClick={() => chooseFilter(g.key)}>
-              {g.label}
+            <button
+              key={g}
+              type="button"
+              aria-pressed={!searching && filter === g}
+              onClick={() => chooseFilter(g)}
+            >
+              {groupLabel(g, lang)}
             </button>
           ))}
         </div>
@@ -167,18 +195,18 @@ export function ExercisePicker({
           <input
             autoFocus
             className="text-input"
-            placeholder="Nome esercizio"
-            aria-label="Nome del nuovo esercizio"
+            placeholder={t.picker.customPlaceholder}
+            aria-label={t.picker.customLabel}
             value={customName}
             onChange={(e) => setCustomName(e.target.value)}
           />
           <button type="submit" className="btn btn-primary" disabled={!customName.trim()}>
-            Aggiungi
+            {t.picker.add}
           </button>
           <button
             type="button"
             className="icon-btn plain"
-            aria-label="Annulla creazione"
+            aria-label={t.picker.cancelCreateLabel}
             onClick={() => {
               setCustomName(null)
               requestAnimationFrame(() => search.current?.focus())
@@ -191,14 +219,14 @@ export function ExercisePicker({
 
       {customs.length > 0 && !searching && (
         <section>
-          <h2 className="month">I tuoi esercizi</h2>
+          <h2 className="month">{t.picker.yourExercises}</h2>
           <div className="group">
             {customs.map((c, i) => (
               <button
                 key={c.id}
                 type="button"
                 className="row pick-row"
-                aria-label={`Togli ${c.name}`}
+                aria-label={t.picker.removeCustomLabel(c.name)}
                 onClick={() => onRemoveCustom(c.id)}
               >
                 <span className="ex-icon">
@@ -222,9 +250,9 @@ export function ExercisePicker({
         ) : (
           customName === null && (
             <div key="none" className="empty">
-              <h2>Nessun risultato</h2>
+              <h2>{t.picker.noResults}</h2>
               <button type="button" className="btn btn-secondary" onClick={startCustom}>
-                Crea “{query.trim()}”
+                {t.picker.createNamed(query.trim())}
               </button>
             </div>
           )

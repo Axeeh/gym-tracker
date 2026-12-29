@@ -1,8 +1,8 @@
 {
   "name": "Rep",
   "short_name": "Rep",
-  "description": "La tua scheda di palestra: pesi, ripetizioni e progressi.",
-  "lang": "it",
+  "description": "Offline-first gym log PWA for tracking weights, reps, and progress.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

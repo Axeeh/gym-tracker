@@ -4,8 +4,9 @@ import type { ColorKey } from './types'
 import { parseNum } from './format'
 import { ICONS, type IconKey } from './icons'
 import { useToast } from './flash'
+import { useI18n, type Lang } from './i18n'
 
-// ---------- foglio dal basso, su <dialog> nativo ----------
+// ---------- bottom sheet backed by native <dialog> ----------
 
 export function Sheet({
   open,
@@ -33,11 +34,11 @@ export function Sheet({
       className="sheet"
       aria-labelledby={labelledBy}
       onClose={() => {
-        // L'evento arriva in ritardo: se intanto il foglio si e' riaperto, non va richiuso
+        // Close fires asynchronously: do not close if the sheet has already reopened
         if (!ref.current?.open) onClose()
       }}
       onClick={(e) => {
-        // tocco fuori dal foglio = chiudi
+        // Tapping outside the sheet closes it
         const r = e.currentTarget.getBoundingClientRect()
         const inside =
           e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
@@ -50,9 +51,10 @@ export function Sheet({
   )
 }
 
-// ---------- campo numerico (peso o ripetizioni) ----------
+// ---------- numeric input (weight or reps) ----------
 
-const toText = (v: number | null) => (v == null ? '' : String(v).replace('.', ','))
+const toText = (v: number | null, lang: Lang) =>
+  v == null ? '' : lang === 'it' ? String(v).replace('.', ',') : String(v)
 
 export function NumberField({
   value,
@@ -69,12 +71,13 @@ export function NumberField({
   decimals?: boolean
   placeholder?: string
 }) {
-  const [text, setText] = useState(toText(value))
+  const { lang } = useI18n()
+  const [text, setText] = useState(toText(value, lang))
   const focused = useRef(false)
 
   useEffect(() => {
-    if (!focused.current) setText(toText(value))
-  }, [value])
+    if (!focused.current) setText(toText(value, lang))
+  }, [value, lang])
 
   return (
     <label className={`field${unit?.includes('\n') ? ' has-long-unit' : ''}`}>
@@ -94,7 +97,7 @@ export function NumberField({
         }}
         onBlur={() => {
           focused.current = false
-          setText(toText(value))
+          setText(toText(value, lang))
         }}
         onChange={(e) => {
           const clean = e.target.value.replace(decimals ? /[^\d.,]/g : /\D/g, '')
@@ -114,7 +117,7 @@ export function NumberField({
   )
 }
 
-// ---------- campo numerico con - / + ai lati (la serie in corso) ----------
+// ---------- numeric input with - / + buttons (active set editor) ----------
 
 export function StepField({
   value,
@@ -125,18 +128,19 @@ export function StepField({
   ...field
 }: Parameters<typeof NumberField>[0] & {
   step: number
-  // Da dove partono - e + se il campo e' vuoto (es. l'obiettivo di ripetizioni)
+  // Starting baseline for - / + when the field is empty (e.g. target reps)
   from: number | null
-  // "2,5 kg", "1 ripetizione": per lo screen reader
+  // Human-readable increment for screen readers (e.g. "2.5 kg", "1 rep")
   what: string
 }) {
+  const { t } = useI18n()
   const round = (v: number) => Math.round(v * 100) / 100
   const base = value ?? from
   return (
     <div className="stepfield" role="group" aria-label={field.label}>
       <button
         type="button"
-        aria-label={`Meno ${what}`}
+        aria-label={t.common.decreaseBy(what)}
         disabled={base == null || base <= 0}
         onClick={() => base != null && onChange(Math.max(0, round(base - step)))}
       >
@@ -145,7 +149,7 @@ export function StepField({
       <NumberField value={value} onChange={onChange} {...field} />
       <button
         type="button"
-        aria-label={`Più ${what}`}
+        aria-label={t.common.increaseBy(what)}
         onClick={() => onChange(round((base ?? 0) + step))}
       >
         <Plus size={24} strokeWidth={2.4} aria-hidden="true" />
@@ -154,7 +158,7 @@ export function StepField({
   )
 }
 
-// ---------- controllo segmentato ----------
+// ---------- segmented control ----------
 
 export function Seg<T extends string>({
   options,
@@ -167,12 +171,12 @@ export function Seg<T extends string>({
   value: T
   onChange: (v: T) => void
   label: string
-  // Senza la barra grigia: per una scelta secondaria vicino a un'altra barra
+  // Borderless style for secondary controls placed next to another segmented bar
   quiet?: boolean
 }) {
   const bar = useRef<HTMLDivElement>(null)
 
-  // Con molti giorni la barra scorre di lato: quello scelto resta in vista
+  // With many items the strip scrolls horizontally: keep the selected option centered
   useLayoutEffect(() => {
     const el = bar.current
     const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
@@ -197,7 +201,7 @@ export function Seg<T extends string>({
   )
 }
 
-// ---------- stepper - / + ----------
+// ---------- compact - / + stepper ----------
 
 export function Stepper({
   value,
@@ -216,12 +220,13 @@ export function Stepper({
   label: string
   format?: (v: number) => string
 }) {
+  const { t } = useI18n()
   const round = (v: number) => Math.round(v * 100) / 100
   return (
     <div className="stepper" role="group" aria-label={label}>
       <button
         type="button"
-        aria-label={`Meno ${label}`}
+        aria-label={t.common.decrease(label)}
         disabled={value <= min}
         onClick={() => onChange(Math.max(min, round(value - step)))}
       >
@@ -232,7 +237,7 @@ export function Stepper({
       </output>
       <button
         type="button"
-        aria-label={`Più ${label}`}
+        aria-label={t.common.increase(label)}
         disabled={value >= max}
         onClick={() => onChange(Math.min(max, round(value + step)))}
       >
@@ -257,7 +262,7 @@ export function Toaster() {
   )
 }
 
-// ---------- pittogramma dell'esercizio ----------
+// ---------- exercise pictogram ----------
 
 export function Pictogram({ icon, size = 30 }: { icon: IconKey; size?: number }) {
   const def: { d: string; thin?: string; circles?: [number, number, number][] } = ICONS[icon]

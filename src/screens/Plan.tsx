@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Globe,
   Pencil,
   Plus,
   Share2,
@@ -14,9 +15,9 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react'
-import type { AppState, ColorKey, Day, Exercise } from '../types'
+import type { AppState, Day, Exercise } from '../types'
 import { COLORS } from '../logic'
-import { fmtClock, fmtDate, fmtNum, nDays, nEx, planAsText } from '../format'
+import { fmtClock, fmtDate, fmtNum, nDays, nEx, nSets, nWorkouts, planAsText } from '../format'
 import {
   addDay,
   deleteDay,
@@ -30,20 +31,13 @@ import { toast } from '../flash'
 import { exportBackup, readBackup, realCount } from '../backup'
 import { buildShareUrl, copyToClipboard, encodePlan, nativeShareUrl } from '../share'
 import { go, replaceRoute } from '../device'
-import { Pictogram, Sheet, Stepper } from '../ui'
-import { ICON_KEYS, ICONS, iconFor } from '../icons'
+import { localeFor, setLang, useI18n } from '../i18n'
+import { Pictogram, Seg, Sheet, Stepper } from '../ui'
+import { ICON_KEYS, iconFor, iconLabel } from '../icons'
 
-const COLOR_NAMES: Record<ColorKey, string> = {
-  corallo: 'Corallo',
-  blu: 'Blu',
-  verde: 'Verde',
-  viola: 'Viola',
-  giallo: 'Giallo',
-  rosa: 'Rosa',
-}
-
-// La scheda: un riquadro per giorno, i suoi esercizi si aprono con un tocco
+// Plan overview: one solid color block per day; tapping opens that day's exercise list
 export function Plan({ state }: { state: AppState }) {
+  const { lang, t } = useI18n()
   const { days } = state
   const [next, setNext] = useState<AppState | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
@@ -53,40 +47,40 @@ export function Plan({ state }: { state: AppState }) {
     if (!file) return
     const backup = await readBackup(file)
     if (backup) setNext(backup)
-    else toast('Questo file non è un backup di Rep')
+    else toast(t.welcome.invalidBackup)
   }
 
   const copyText = async () => {
-    const ok = await copyToClipboard(planAsText(state.days, state.sessions))
-    toast(ok ? 'Scheda copiata, puoi incollarla nelle note' : 'Non sono riuscito a copiare')
+    const ok = await copyToClipboard(planAsText(state.days, state.sessions, lang))
+    toast(ok ? t.plan.copiedToast : t.plan.copyFailedToast)
   }
 
   return (
     <main className="screen plan">
       <header className="head">
         <div className="head-row">
-          <h1>Scheda</h1>
+          <h1>{t.plan.title}</h1>
           {days.length > 0 && (
             <button
               type="button"
               className="btn btn-text"
               onClick={() => setShareOpen(true)}
-              aria-label="Condividi la scheda con un link"
+              aria-label={t.plan.shareLabel}
             >
               <Share2 size={18} aria-hidden="true" />
-              Condividi
+              {t.plan.share}
             </button>
           )}
         </div>
       </header>
 
       {days.length > 0 && (
-        <nav className="day-cards" aria-label="Giorni della scheda">
+        <nav className="day-cards" aria-label={t.plan.daysLabel}>
           {days.map((d) => (
             <a key={d.id} className="plate day-card" href={`#/scheda/${d.id}`} data-color={d.color}>
               <span className="day-card-top">
                 <span className={`day-card-name${d.name.length > 12 ? ' is-long' : ''}`}>{d.name}</span>
-                <span className="day-card-count">{nEx(d.exercises.length)}</span>
+                <span className="day-card-count">{nEx(d.exercises.length, lang)}</span>
               </span>
               {d.exercises.length > 0 && (
                 <span className="day-card-icons">
@@ -112,41 +106,45 @@ export function Plan({ state }: { state: AppState }) {
           <span className="ex-icon">
             <Plus size={22} aria-hidden="true" />
           </span>
-          Aggiungi un giorno
+          {t.plan.addDay}
         </button>
         <a className="row" href="#/crea">
           <span className="ex-icon">
             <Wand2 size={22} aria-hidden="true" />
           </span>
-          Crea una nuova scheda
+          {t.plan.createNewPlan}
         </a>
       </div>
 
-      <h2 className="section-title">I tuoi dati</h2>
+      <h2 className="section-title">{t.plan.yourData}</h2>
       <div className="group">
         <button type="button" className="row" onClick={exportBackup}>
           <Download size={22} aria-hidden="true" className="row-end" />
           <span className="row-main">
-            <span className="row-title">Esporta un backup</span>
+            <span className="row-title">{t.plan.exportBackup}</span>
             <span className="row-sub">
               {state.lastBackup
-                ? `Ultimo backup il ${new Date(state.lastBackup).toLocaleDateString('it-IT', { dateStyle: 'medium' })}`
-                : 'Nessun backup'}
+                ? t.plan.lastBackup(
+                    new Date(state.lastBackup).toLocaleDateString(localeFor(lang), {
+                      dateStyle: 'medium',
+                    }),
+                  )
+                : t.plan.noBackup}
             </span>
           </span>
         </button>
         <button type="button" className="row" onClick={() => fileRef.current?.click()}>
           <Upload size={22} aria-hidden="true" className="row-end" />
           <span className="row-main">
-            <span className="row-title">Importa un backup</span>
-            <span className="row-sub">Sostituisce i dati di questo telefono</span>
+            <span className="row-title">{t.plan.importBackup}</span>
+            <span className="row-sub">{t.plan.importBackupSub}</span>
           </span>
         </button>
         <button type="button" className="row" onClick={copyText}>
           <Copy size={22} aria-hidden="true" className="row-end" />
           <span className="row-main">
-            <span className="row-title">Copia la scheda come testo</span>
-            <span className="row-sub">Include gli ultimi pesi</span>
+            <span className="row-title">{t.plan.copyPlanText}</span>
+            <span className="row-sub">{t.plan.copyPlanTextSub}</span>
           </span>
         </button>
       </div>
@@ -160,19 +158,41 @@ export function Plan({ state }: { state: AppState }) {
           e.target.value = ''
         }}
       />
-      <p className="muted">I dati restano solo su questo telefono.</p>
+
+      <h2 className="section-title">{t.plan.settingsTitle}</h2>
+      <div className="group">
+        <div className="row setting-row">
+          <Globe size={22} aria-hidden="true" className="row-end" />
+          <span className="row-main">
+            <span className="row-title">{t.plan.language}</span>
+          </span>
+          <Seg
+            label={t.plan.language}
+            value={lang}
+            onChange={setLang}
+            options={[
+              { value: 'it', label: 'Italiano' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
+        </div>
+      </div>
+
+      <p className="muted">{t.plan.localOnly}</p>
 
       <ShareSheet open={shareOpen && !next} days={days} onClose={() => setShareOpen(false)} />
 
       <Sheet open={!!next} onClose={() => setNext(null)} labelledBy="confirm-title">
         {next && (
           <>
-            <h2 id="confirm-title">Sostituire i dati?</h2>
+            <h2 id="confirm-title">{t.plan.replaceTitle}</h2>
             <p>
-              Il backup contiene {next.days.length} giorni e {realCount(next)}{' '}
-              allenamenti
-              {next.lastBackup ? `, salvato il ${fmtDate(next.lastBackup)}` : ''}. I
-              dati attuali di questo telefono ({realCount(state)} allenamenti) verranno sostituiti.
+              {t.plan.replaceBody(
+                nDays(next.days.length, lang),
+                nWorkouts(realCount(next), lang),
+                next.lastBackup ? fmtDate(next.lastBackup, lang) : null,
+                nWorkouts(realCount(state), lang),
+              )}
             </p>
             <div className="sheet-actions">
               <button
@@ -181,13 +201,13 @@ export function Plan({ state }: { state: AppState }) {
                 onClick={() => {
                   replaceState(next)
                   setNext(null)
-                  toast('Backup importato')
+                  toast(t.plan.backupImportedToast)
                 }}
               >
-                Sostituisci i dati
+                {t.plan.replaceAction}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setNext(null)}>
-                Annulla
+                {t.common.cancel}
               </button>
             </div>
           </>
@@ -199,17 +219,17 @@ export function Plan({ state }: { state: AppState }) {
 
 type Confirm = { kind: 'exercise'; ex: Exercise } | { kind: 'day' } | null
 
-// Un editor che si apre in fondo allo schermo resterebbe coperto: la pagina scorre quanto basta per
-// vederlo. Se e' piu' alto dello schermo, la sua riga va in cima
+// Scroll an editor opened near the bottom into view; if taller than the viewport, align its row to the top
 const revealEditor = (el: HTMLElement | null) => {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   el?.parentElement?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
 }
 
-// Un giorno appena creato si apre con nome e colore gia' da modificare
+// Newly created days open directly into the name & color editor
 let justAdded: string | null = null
 
 export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
+  const { lang, t } = useI18n()
   const { days } = state
   const day = days.find((d) => d.id === dayId)
   const [openEx, setOpenEx] = useState<string | null>(null)
@@ -224,9 +244,9 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
     return (
       <main className="screen">
         <div className="empty">
-          <h2>Giorno non trovato</h2>
+          <h2>{t.common.dayNotFound}</h2>
           <a className="btn btn-secondary" href="#/scheda">
-            Torna alla scheda
+            {t.common.backToPlan}
           </a>
         </div>
       </main>
@@ -239,7 +259,7 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
         <div className="topbar-row">
           <a className="back" href="#/scheda">
             <ChevronLeft size={26} aria-hidden="true" />
-            Scheda
+            {t.plan.title}
           </a>
         </div>
       </div>
@@ -264,9 +284,11 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
                   <Pictogram icon={iconFor(ex)} size={30} />
                 </span>
                 <span className="row-main">
-                  <span className="row-title">{ex.name || 'Senza nome'}</span>
+                  <span className="row-title">{ex.name || t.common.untitled}</span>
                   <span className="row-sub">
-                    {ex.sets} serie · {ex.target != null ? `${ex.target} rip` : 'rip libere'} · recupero {fmtClock(ex.rest)}
+                    {nSets(ex.sets, lang)} ·{' '}
+                    {ex.target != null ? `${ex.target} ${t.format.repsShort}` : t.plan.freeReps} ·{' '}
+                    {t.workout.rest(fmtClock(ex.rest))}
                     {ex.parts && !/superset/i.test(ex.name) && ' · superset'}
                   </span>
                 </span>
@@ -289,7 +311,7 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
             <span className="ex-icon">
               <Plus size={22} aria-hidden="true" />
             </span>
-            Aggiungi esercizi
+            {t.common.addExercises}
           </a>
         </div>
         <div className="row-wrap">
@@ -303,24 +325,24 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
             <span className="ex-icon">
               <Pencil size={22} aria-hidden="true" />
             </span>
-            <span className="row-main row-title">Modifica giorno</span>
+            <span className="row-main row-title">{t.plan.editDay}</span>
             <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
           </button>
           {editDay && (
             <div className="editor" id="day-editor" ref={revealEditor}>
               <label>
-                <span className="label">Nome del giorno</span>
+                <span className="label">{t.plan.dayName}</span>
                 <input
                   className="text-input"
                   value={day.name}
                   maxLength={24}
                   onChange={(e) => updateDay(day.id, { name: e.target.value })}
-                  onBlur={(e) => !e.target.value.trim() && updateDay(day.id, { name: 'Giorno' })}
+                  onBlur={(e) => !e.target.value.trim() && updateDay(day.id, { name: t.common.defaultDay })}
                 />
               </label>
               <div>
                 <span className="label" id="color-label">
-                  Colore
+                  {t.plan.color}
                 </span>
                 <div className="swatches" role="group" aria-labelledby="color-label">
                   {COLORS.map((c) => (
@@ -330,7 +352,7 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
                       className="swatch"
                       data-color={c}
                       aria-pressed={day.color === c}
-                      aria-label={COLOR_NAMES[c]}
+                      aria-label={t.colors[c]}
                       onClick={() => updateDay(day.id, { color: c })}
                     >
                       {day.color === c && <Check size={20} strokeWidth={2.6} aria-hidden="true" />}
@@ -345,7 +367,7 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
                 onClick={() => setConfirm({ kind: 'day' })}
               >
                 <Trash2 size={18} aria-hidden="true" />
-                Elimina giorno
+                {t.plan.deleteDay}
               </button>
             </div>
           )}
@@ -355,8 +377,8 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
       <Sheet open={!!confirm} onClose={() => setConfirm(null)} labelledBy="confirm-title">
         {confirm?.kind === 'exercise' && (
           <>
-            <h2 id="confirm-title">Eliminare “{confirm.ex.name}”?</h2>
-            <p>Esce dalla scheda. Gli allenamenti già salvati restano nello storico.</p>
+            <h2 id="confirm-title">{t.plan.deleteExerciseTitle(confirm.ex.name)}</h2>
+            <p>{t.plan.deleteExerciseBody}</p>
             <div className="sheet-actions">
               <button
                 type="button"
@@ -365,24 +387,21 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
                   deleteExercise(day.id, confirm.ex.id)
                   setOpenEx(null)
                   setConfirm(null)
-                  toast('Esercizio eliminato')
+                  toast(t.plan.exerciseDeletedToast)
                 }}
               >
-                Elimina esercizio
+                {t.plan.deleteExerciseAction}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setConfirm(null)}>
-                Annulla
+                {t.common.cancel}
               </button>
             </div>
           </>
         )}
         {confirm?.kind === 'day' && (
           <>
-            <h2 id="confirm-title">Eliminare “{day.name}”?</h2>
-            <p>
-              Il giorno e i suoi esercizi ({day.exercises.length}) escono dalla scheda. Gli
-              allenamenti già salvati restano nello storico.
-            </p>
+            <h2 id="confirm-title">{t.plan.deleteDayTitle(day.name)}</h2>
+            <p>{t.plan.deleteDayBody(day.exercises.length)}</p>
             <div className="sheet-actions">
               <button
                 type="button"
@@ -390,13 +409,13 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
                 onClick={() => {
                   replaceRoute('/scheda')
                   deleteDay(day.id)
-                  toast('Giorno eliminato')
+                  toast(t.plan.dayDeletedToast)
                 }}
               >
-                Elimina giorno
+                {t.plan.deleteDay}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setConfirm(null)}>
-                Annulla
+                {t.common.cancel}
               </button>
             </div>
           </>
@@ -407,6 +426,7 @@ export function PlanDay({ state, dayId }: { state: AppState; dayId: string }) {
 }
 
 function ShareSheet({ open, days, onClose }: { open: boolean; days: Day[]; onClose: () => void }) {
+  const { lang, t } = useI18n()
   const [url, setUrl] = useState('')
   const [copied, setCopied] = useState(false)
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
@@ -434,9 +454,9 @@ function ShareSheet({ open, days, onClose }: { open: boolean; days: Day[]; onClo
     const ok = await copyToClipboard(url)
     if (ok) {
       setCopied(true)
-      toast('Link copiato')
+      toast(t.plan.linkCopied)
     } else {
-      toast('Non sono riuscito a copiare il link')
+      toast(t.plan.linkCopyFailed)
     }
   }
 
@@ -445,7 +465,7 @@ function ShareSheet({ open, days, onClose }: { open: boolean; days: Day[]; onClo
     const res = await nativeShareUrl(url)
     if (res === 'shared') {
       onClose()
-      toast('Link pronto per la condivisione')
+      toast(t.plan.linkReadyToShare)
     } else if (res === 'unsupported') {
       await copy()
     }
@@ -453,19 +473,16 @@ function ShareSheet({ open, days, onClose }: { open: boolean; days: Day[]; onClo
 
   return (
     <Sheet open={open} onClose={onClose} labelledBy="share-title">
-      <h2 id="share-title">Condividi la scheda</h2>
-      <p>
-        Chi apre questo link importa subito {nDays(days.length)} e {nEx(totalEx)}. I tuoi pesi e lo
-        storico restano solo sul tuo telefono.
-      </p>
-      <ul className="share-days" aria-label="Giorni inclusi nel link">
+      <h2 id="share-title">{t.plan.shareTitle}</h2>
+      <p>{t.plan.shareBody(nDays(days.length, lang), nEx(totalEx, lang))}</p>
+      <ul className="share-days" aria-label={t.plan.shareDaysLabel}>
         {days.map((d) => (
           <li key={d.id} data-color={d.color}>
             <span className="share-day-name">
               <span className="dot" aria-hidden="true" />
               {d.name}
             </span>
-            <span>{nEx(d.exercises.length)}</span>
+            <span>{nEx(d.exercises.length, lang)}</span>
           </li>
         ))}
       </ul>
@@ -474,7 +491,7 @@ function ShareSheet({ open, days, onClose }: { open: boolean; days: Day[]; onClo
         type="text"
         readOnly
         value={url}
-        aria-label="Link per condividere la scheda"
+        aria-label={t.plan.shareLinkLabel}
         onFocus={(e) => e.currentTarget.select()}
       />
       <div className="sheet-actions">
@@ -482,21 +499,21 @@ function ShareSheet({ open, days, onClose }: { open: boolean; days: Day[]; onClo
           <>
             <button type="button" className="btn btn-primary" disabled={!url} onClick={share}>
               <Share2 size={18} aria-hidden="true" />
-              Condividi link
+              {t.plan.shareLink}
             </button>
             <button type="button" className="btn btn-secondary" disabled={!url} onClick={copy}>
               {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
-              {copied ? 'Link copiato' : 'Copia link'}
+              {copied ? t.plan.linkCopied : t.plan.copyLink}
             </button>
           </>
         ) : (
           <>
             <button type="button" className="btn btn-primary" disabled={!url} onClick={copy}>
               {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
-              {copied ? 'Link copiato' : 'Copia link'}
+              {copied ? t.plan.linkCopied : t.plan.copyLink}
             </button>
             <button type="button" className="btn btn-secondary" onClick={onClose}>
-              Chiudi
+              {t.common.close}
             </button>
           </>
         )}
@@ -518,6 +535,7 @@ function ExerciseEditor({
   lastOne: boolean
   onDelete: () => void
 }) {
+  const { lang, t } = useI18n()
   const update = (patch: Partial<Exercise>) => updateExercise(day.id, ex.id, patch)
   const current = iconFor(ex)
   const [showIcons, setShowIcons] = useState(false)
@@ -525,79 +543,89 @@ function ExerciseEditor({
   return (
     <div className="editor" id={`edit-${ex.id}`} ref={revealEditor}>
       <div className="editor-row">
-        <span>Serie</span>
-        <Stepper value={ex.sets} min={1} max={10} step={1} label="serie" onChange={(v) => update({ sets: v })} />
+        <span>{t.plan.sets}</span>
+        <Stepper
+          value={ex.sets}
+          min={1}
+          max={10}
+          step={1}
+          label={t.plan.setsLower}
+          onChange={(v) => update({ sets: v })}
+        />
       </div>
       <div className="editor-row">
-        <span>Ripetizioni{ex.target == null && <small>Senza obiettivo</small>}</span>
+        <span>
+          {t.plan.reps}
+          {ex.target == null && <small>{t.plan.noTarget}</small>}
+        </span>
         <Stepper
           value={ex.target ?? 0}
           min={0}
           max={50}
           step={1}
-          label="ripetizioni obiettivo"
+          label={t.plan.targetRepsLabel}
           format={(v) => (v === 0 ? '–' : String(v))}
           onChange={(v) => update({ target: v === 0 ? null : v })}
         />
       </div>
       <div className="editor-row">
-        <span>Recupero</span>
+        <span>{t.plan.rest}</span>
         <Stepper
           value={ex.rest}
           min={0}
           max={600}
           step={15}
-          label="recupero"
+          label={t.plan.restLower}
           format={fmtClock}
           onChange={(v) => update({ rest: v })}
         />
       </div>
       <div className="editor-row">
-        <span>Aumento di peso</span>
+        <span>{t.plan.weightStep}</span>
         <Stepper
           value={ex.step}
           min={0}
           max={20}
           step={0.5}
-          label="aumento di peso"
-          format={(v) => `${fmtNum(v)} kg`}
+          label={t.plan.weightStepLower}
+          format={(v) => `${fmtNum(v, lang)} kg`}
           onChange={(v) => update({ step: v })}
         />
       </div>
 
       <label>
-        <span className="label">Nome</span>
+        <span className="label">{t.plan.name}</span>
         <input
           className="text-input"
           value={ex.name}
           onChange={(e) => update({ name: e.target.value })}
-          onBlur={(e) => !e.target.value.trim() && update({ name: 'Esercizio' })}
+          onBlur={(e) => !e.target.value.trim() && update({ name: t.common.defaultExercise })}
         />
       </label>
       <label>
-        <span className="label">Nota</span>
+        <span className="label">{t.plan.note}</span>
         <input
           className="text-input"
-          placeholder="Facoltativa"
+          placeholder={t.plan.optional}
           value={ex.note ?? ''}
           onChange={(e) => update({ note: e.target.value || undefined })}
         />
       </label>
 
       <label className="editor-row">
-        <span>Superset</span>
+        <span>{t.plan.superset}</span>
         <input
           type="checkbox"
           className="switch"
           checked={!!ex.parts}
-          onChange={(e) => update({ parts: e.target.checked ? ['Esercizio A', 'Esercizio B'] : undefined })}
+          onChange={(e) => update({ parts: e.target.checked ? [t.common.partA, t.common.partB] : undefined })}
         />
       </label>
       {ex.parts && (
         <div className="editor-2col">
           {ex.parts.map((name, p) => (
             <label key={p}>
-              <span className="label">Parte {p === 0 ? 'A' : 'B'}</span>
+              <span className="label">{t.plan.partLabel(p === 0 ? 'A' : 'B')}</span>
               <input
                 className="text-input"
                 value={name}
@@ -614,8 +642,8 @@ function ExerciseEditor({
 
       <label className="editor-row">
         <span>
-          Corpo libero
-          <small>Indica solo la zavorra</small>
+          {t.plan.bodyweight}
+          <small>{t.plan.bodyweightSub}</small>
         </span>
         <input
           type="checkbox"
@@ -631,25 +659,28 @@ function ExerciseEditor({
         aria-expanded={showIcons}
         onClick={() => setShowIcons(!showIcons)}
       >
-        <span className="row-main">Cambia icona</span>
+        <span className="row-main">{t.plan.changeIcon}</span>
         <Pictogram icon={current} />
         <ChevronRight className="row-end chev" size={20} aria-hidden="true" />
       </button>
       {showIcons && (
-        <div className="icon-grid" role="group" aria-label="Icone degli esercizi">
-          {ICON_KEYS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="icon-choice"
-              aria-pressed={current === key}
-              aria-label={ICONS[key].label}
-              title={ICONS[key].label}
-              onClick={() => update({ icon: key })}
-            >
-              <Pictogram icon={key} size={30} />
-            </button>
-          ))}
+        <div className="icon-grid" role="group" aria-label={t.plan.iconsLabel}>
+          {ICON_KEYS.map((key) => {
+            const label = iconLabel(key, lang)
+            return (
+              <button
+                key={key}
+                type="button"
+                className="icon-choice"
+                aria-pressed={current === key}
+                aria-label={label}
+                title={label}
+                onClick={() => update({ icon: key })}
+              >
+                <Pictogram icon={key} size={30} />
+              </button>
+            )
+          })}
         </div>
       )}
 
@@ -658,7 +689,7 @@ function ExerciseEditor({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Sposta su"
+            aria-label={t.plan.moveUp}
             disabled={first}
             onClick={() => moveExercise(day.id, ex.id, -1)}
           >
@@ -667,7 +698,7 @@ function ExerciseEditor({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Sposta giù"
+            aria-label={t.plan.moveDown}
             disabled={lastOne}
             onClick={() => moveExercise(day.id, ex.id, 1)}
           >
@@ -676,7 +707,7 @@ function ExerciseEditor({
         </div>
         <button type="button" className="btn btn-text danger" onClick={onDelete}>
           <Trash2 size={18} aria-hidden="true" />
-          Elimina
+          {t.common.delete}
         </button>
       </div>
     </div>

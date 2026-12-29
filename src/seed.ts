@@ -1,7 +1,9 @@
 import type { AppState, Day, Entry, Session } from './types'
+import { getLang, type Lang } from './i18n'
 
-// Scheda pronta Push, Pull, Legs: la scheda di Alessio, senza i suoi pesi.
-// Il range di ripetizioni (es. "6 8") diventa un obiettivo unico: il numero piu' alto.
+// Ready-made Push / Pull / Legs template plan (without personal weights).
+// Rep ranges (e.g. "6-8") are simplified to a single target, the upper bound.
+// Exercise IDs stay identical across languages so history and catalog matching work seamlessly.
 export const templateDays: Day[] = [
   {
     id: 'push',
@@ -85,20 +87,59 @@ export const templateDays: Day[] = [
   },
 ]
 
-// Primo avvio: nessuna scheda, si sceglie da dove partire
+const EN_TEMPLATE_TEXT: Record<string, { name: string; note?: string; parts?: [string, string] }> = {
+  'chest-press': { name: 'Chest press' },
+  'spinte-inclinata': { name: 'Incline dumbbell press' },
+  'croci-cavi': { name: 'Cable fly superset', parts: ['High cable', 'Low cable'] },
+  'lento-avanti': { name: 'Dumbbell shoulder press' },
+  'alzate-laterali': { name: 'Dumbbell lateral raise' },
+  'french-press': { name: 'Cable rope French press' },
+  'push-down': { name: 'Straight-bar triceps pushdown' },
+  trazioni: { name: 'Neutral-grip pull-ups', note: 'Max reps' },
+  rematore: { name: 'Wide-grip machine row, high elbows', note: 'With straps' },
+  'lat-machine': { name: 'Neutral-grip lat pulldown', note: 'With straps' },
+  'pulldown-facepull': { name: 'Pulldown & face pull superset', parts: ['Rope pulldown', 'Face pull'] },
+  'panca-scott': { name: 'Preacher curl' },
+  'hammer-curl': { name: 'Incline hammer curl' },
+  'hack-squat': { name: 'Hack squat' },
+  'leg-extension': { name: 'Leg extension' },
+  'leg-press': { name: 'Leg press' },
+  'leg-curl': { name: 'Leg curl' },
+  polpacci: { name: 'Calf raises' },
+}
+
+export function templateDaysFor(lang: Lang = getLang()): Day[] {
+  const days = structuredClone(templateDays)
+  if (lang === 'it') return days
+  return days.map((day) => ({
+    ...day,
+    exercises: day.exercises.map((ex) => {
+      const tr = EN_TEMPLATE_TEXT[ex.id]
+      if (!tr) return ex
+      return {
+        ...ex,
+        name: tr.name,
+        ...(tr.note !== undefined ? { note: tr.note } : {}),
+        ...(tr.parts ? { parts: [...tr.parts] as [string, string] } : {}),
+      }
+    }),
+  }))
+}
+
+// First launch: empty plan, prompts the user to choose a starting point
 export function freshState(): AppState {
   return { v: 1, days: [], sessions: [], drafts: {}, onboarded: false }
 }
 
-export function templateState(): AppState {
-  return { ...freshState(), days: structuredClone(templateDays), onboarded: true }
+export function templateState(lang: Lang = getLang()): AppState {
+  return { ...freshState(), days: templateDaysFor(lang), onboarded: true }
 }
 
-// Punto di partenza con pesi gia' noti (es. dalle note del telefono): una sessione
-// per giorno, con le ripetizioni vuote. pesi: id esercizio -> una riga per serie
+// Starting point from known weights (e.g. imported from phone notes): one session
+// per day with empty reps. weights: exercise id -> one weight array per set
 export function noteSessions(
   days: Day[],
-  pesi: Record<string, number[][]>,
+  weights: Record<string, number[][]>,
   now = new Date(),
 ): Session[] {
   return days.map((day) => ({
@@ -109,12 +150,12 @@ export function noteSessions(
     date: now.toISOString(),
     source: 'note' as const,
     exercises: day.exercises
-      .filter((ex) => pesi[ex.id])
+      .filter((ex) => weights[ex.id])
       .map((ex) => ({
         exId: ex.id,
         name: ex.name,
         parts: ex.parts,
-        sets: pesi[ex.id].map((row) => row.map((w): Entry => ({ w, r: null }))),
+        sets: weights[ex.id].map((row) => row.map((w): Entry => ({ w, r: null }))),
       })),
   }))
 }

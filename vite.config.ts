@@ -3,12 +3,12 @@ import react from '@vitejs/plugin-react'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 
-// Genera dist/sw.js con l'elenco di tutti i file della build, cosi' l'app
-// funziona anche senza campo in palestra. La versione della cache cambia a
-// ogni build diversa, e il service worker vecchio viene sostituito.
-// La pagina si chiede prima alla rete (Netlify ci aggiunge cose dopo la build),
-// la copia salvata serve solo offline o con poco campo. Quella copia non si aggiorna mai da
-// sola: la pagina nuova arriva insieme ai suoi file, altrimenti offline resterebbe bianca.
+// Emit dist/sw.js with the precache list for the current build so the app works
+// offline at the gym. Cache version changes whenever any build asset or public file
+// changes, replacing older service workers automatically.
+// Navigation requests try the network first (Netlify may inject headers/scripts),
+// falling back to the precached shell only when offline or slow. Never overwrite the
+// cached HTML at runtime without matching its hashed assets, or offline loads open blank.
 function serviceWorker(): Plugin {
   return {
     name: 'scheda-service-worker',
@@ -20,7 +20,7 @@ function serviceWorker(): Plugin {
       const files = ['./', ...Object.keys(bundle), ...publicFiles].map((f) =>
         f === './' ? f : `./${f}`,
       )
-      // Anche il contenuto dei file di public/: un'icona rifatta con lo stesso nome cambia versione
+      // Hash public file contents too so regenerated icons with the same name bust the cache
       const hash = createHash('sha256').update(files.join('|'))
       for (const f of publicFiles) hash.update(readFileSync(new URL(`./public/${f}`, import.meta.url)))
       hash.update(readFileSync(new URL('./index.html', import.meta.url)))
@@ -35,7 +35,7 @@ function serviceWorker(): Plugin {
 }
 
 function swSource(version: string, files: string[]) {
-  return `// Generato dalla build: non modificare a mano.
+  return `// Generated at build time — do not edit manually.
 const CACHE = 'scheda-${version}'
 const FILES = ${JSON.stringify(files)}
 
@@ -51,18 +51,18 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-// ignoreVary: un'intestazione Vary (es. Origin) non deve impedire di trovare i file offline
+// ignoreVary prevents Vary headers (e.g. Origin) from causing offline cache misses
 self.addEventListener('fetch', (event) => {
   const req = event.request
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return
   if (req.mode === 'navigate') {
-    // Rete prima, con 3 secondi di pazienza: poi la copia salvata di questa versione
+    // Network first with a 3-second timeout, falling back to the precached shell
     const fresh = fetch('./', { cache: 'no-cache' })
     const slow = new Promise((resolve) => setTimeout(resolve, 3000))
       .then(() => caches.match('./', { cacheName: CACHE, ignoreVary: true }))
     event.respondWith(
       Promise.race([
-        // Offline: la copia salvata subito, senza aspettare i 3 secondi
+        // Offline: serve the precached shell immediately without waiting 3 seconds
         fresh.catch(() => caches.match('./', { cacheName: CACHE, ignoreVary: true })),
         slow.then((hit) => hit || fresh),
       ])
@@ -78,8 +78,7 @@ self.addEventListener('fetch', (event) => {
 export default defineConfig({
   base: './',
   plugins: [react(), serviceWorker()],
-  // node_modules e' un symlink verso node_modules.nosync (fuori da iCloud):
-  // senza questa opzione Vite non riconosce le dipendenze in sviluppo
+  // Preserve symlinked node_modules (used with node_modules.nosync on iCloud-synced Macs)
   resolve: { preserveSymlinks: true },
   server: { port: 5180 },
   preview: { port: 5181 },

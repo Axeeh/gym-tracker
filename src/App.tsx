@@ -16,6 +16,7 @@ import { fmtKg, fmtNum, nDays, nEx, relDay } from './format'
 import { realCount } from './backup'
 import { decodePlan, extractShareToken, linkImportedPlan, plansEqual } from './share'
 import { exportSessionPdf } from './pdf'
+import { messages, useI18n } from './i18n'
 import { Sheet, Toaster } from './ui'
 import { Home } from './screens/Home'
 import { Workout } from './screens/Workout'
@@ -26,18 +27,19 @@ import { Welcome } from './screens/Welcome'
 import { Builder } from './screens/Builder'
 import { AddExercises } from './screens/AddExercises'
 
-const TABS = [
-  { href: '#/', name: 'home', label: 'Allenamento', Icon: Dumbbell },
-  { href: '#/progressi', name: 'progress', label: 'Progressi', Icon: TrendingUp },
-  { href: '#/storico', name: 'history', label: 'Storico', Icon: HistoryIcon },
-  { href: '#/scheda', name: 'plan', label: 'Scheda', Icon: ClipboardList },
-] as const
-
 export default function App() {
   const state = useAppState()
   const route = useRoute()
+  const { t } = useI18n()
   const importingRef = useRef<string | null>(null)
   const shareToken = route.name === 'import' ? route.token : extractShareToken(location)
+
+  const tabs = [
+    { href: '#/', name: 'home', label: t.tabs.home, Icon: Dumbbell },
+    { href: '#/progressi', name: 'progress', label: t.tabs.progress, Icon: TrendingUp },
+    { href: '#/storico', name: 'history', label: t.tabs.history, Icon: HistoryIcon },
+    { href: '#/scheda', name: 'plan', label: t.tabs.plan, Icon: ClipboardList },
+  ] as const
 
   useAutoClose(shareToken !== null, route.name)
 
@@ -53,7 +55,7 @@ export default function App() {
       const imported = shareToken ? await decodePlan(shareToken) : null
       if (!imported) {
         replaceRoute('/')
-        toast('Questo link non contiene una scheda valida')
+        toast(messages().importSheet.invalidLink)
         return
       }
       const prev = getState()
@@ -74,7 +76,7 @@ export default function App() {
     })()
   }, [shareToken])
 
-  // Al primo avvio si sceglie da dove partire (costruttore e import da link restano raggiungibili)
+  // On first launch, prompt where to start (builder and shared-link imports remain reachable)
   const showWelcome = !state.onboarded && route.name !== 'builder' && shareToken === null
   const fullScreen =
     showWelcome ||
@@ -87,7 +89,7 @@ export default function App() {
     <>
       {didSaveFail() && (
         <p className="save-warning" role="alert">
-          Non riesco a salvare i dati su questo telefono. Libera un po' di spazio o esporta un backup.
+          {t.common.saveFailed}
         </p>
       )}
       {shareToken !== null ? (
@@ -98,8 +100,8 @@ export default function App() {
         screen(route)
       )}
       {!fullScreen && (
-        <nav className="tabbar" aria-label="Sezioni">
-          {TABS.map(({ href, name, label, Icon }) => {
+        <nav className="tabbar" aria-label={t.tabs.ariaLabel}>
+          {tabs.map(({ href, name, label, Icon }) => {
             const current = route.name === name || (name === 'plan' && route.name === 'planDay')
             return (
               <a key={name} className="tab" href={href} aria-current={current ? 'page' : undefined}>
@@ -116,7 +118,7 @@ export default function App() {
     </>
   )
 
-  // Funzione e non componente: cosi' i campi non perdono il fuoco a ogni modifica
+  // Plain function rather than a component so inputs keep focus across state updates
   function screen(route: Route) {
     switch (route.name) {
       case 'workout':
@@ -139,13 +141,13 @@ export default function App() {
   }
 }
 
-// Un allenamento dimenticato aperto si salva da solo. Da chiusa l'app non puo' fare niente: si
-// controlla all'apertura, quando torna in primo piano e ogni minuto mentre resta aperta
+// Auto-save forgotten workouts. Closed PWAs cannot run background timers, so check on open,
+// when returning to the foreground, and every minute while active
 function useAutoClose(importing: boolean, screenName: Route['name']) {
   const result = useResult()
 
   useEffect(() => {
-    // Una scheda importata sostituisce le bozze: prima si mettono in salvo, senza riepilogo
+    // An imported plan clears drafts: save any stale workouts first without showing a sheet
     if (importing) {
       while (closeStaleDraft());
       return
@@ -153,9 +155,9 @@ function useAutoClose(importing: boolean, screenName: Route['name']) {
     const check = () => {
       if (document.visibilityState !== 'visible' || getResult()) return
       const route = parseHash(location.hash)
-      // Mai due fogli aperti. Quelli dell'allenamento spariscono con la sua schermata
+      // Never stack two open sheets; workout sheets disappear when leaving that screen
       if (route.name !== 'workout' && document.querySelector('dialog[open]')) return
-      // Se ti stai allenando, un altro giorno rimasto aperto aspetta che tu esca
+      // While training, let another day's stale draft wait until you leave the workout screen
       if (route.name === 'workout' && !staleSessions(getState()).some((s) => s.dayId === route.dayId)) return
       const closed = closeStaleDraft()
       if (!closed) return
@@ -169,12 +171,13 @@ function useAutoClose(importing: boolean, screenName: Route['name']) {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', check)
     }
-    // anche quando chiudi il riepilogo o cambi schermata: potrebbe essercene un altro
+    // Re-check after closing the summary sheet or changing screens in case another draft is stale
   }, [importing, result, screenName])
 }
 
-// Conferma mostrata dopo l'importazione automatica di una scheda da link
+// Confirmation sheet shown after importing a shared plan link
 function ImportSheet() {
+  const { lang, t } = useI18n()
   const imp = useImportNotice()
   const close = () => showImport(null)
   const totalEx = imp ? imp.days.reduce((n, d) => n + d.exercises.length, 0) : 0
@@ -183,25 +186,22 @@ function ImportSheet() {
     <Sheet open={!!imp} onClose={close} labelledBy="import-title">
       {imp && (
         <>
-          <h2 id="import-title">Scheda importata</h2>
-          <p>
-            {nDays(imp.days.length)} e {nEx(totalEx)} pronti per l'allenamento.
-            {imp.hadSessions ? ' Lo storico dei tuoi allenamenti è rimasto intatto.' : ''}
-          </p>
-          <ul className="share-days" aria-label="Giorni importati">
+          <h2 id="import-title">{t.importSheet.title}</h2>
+          <p>{t.importSheet.body(nDays(imp.days.length, lang), nEx(totalEx, lang), imp.hadSessions)}</p>
+          <ul className="share-days" aria-label={t.importSheet.daysLabel}>
             {imp.days.map((d) => (
               <li key={d.id} data-color={d.color}>
                 <span className="share-day-name">
                   <span className="dot" aria-hidden="true" />
                   {d.name}
                 </span>
-                <span>{nEx(d.exercises.length)}</span>
+                <span>{nEx(d.exercises.length, lang)}</span>
               </li>
             ))}
           </ul>
           <div className="sheet-actions">
             <button type="button" className="btn btn-primary" onClick={close}>
-              {imp.previous ? 'Usa questa scheda' : 'Inizia'}
+              {imp.previous ? t.importSheet.useThisPlan : t.importSheet.start}
             </button>
             {imp.previous && (
               <button
@@ -210,10 +210,10 @@ function ImportSheet() {
                 onClick={() => {
                   restorePlan(imp.previous!.days, imp.previous!.drafts)
                   close()
-                  toast('Scheda precedente ripristinata')
+                  toast(t.importSheet.restoredToast)
                 }}
               >
-                Ripristina la tua scheda
+                {t.importSheet.restorePrevious}
               </button>
             )}
           </div>
@@ -223,8 +223,9 @@ function ImportSheet() {
   )
 }
 
-// Riepilogo mostrato appena salvi un allenamento
+// Summary sheet shown right after saving a workout
 function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] }) {
+  const { lang, t } = useI18n()
   const result = useResult()
   const close = () => showResult(null)
   const s = result?.session
@@ -235,35 +236,36 @@ function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] })
       <Sheet open={!!result} onClose={close} labelledBy="result-title">
         {s && result && (
           <>
-            <h2 id="result-title">{s.dayName} salvato</h2>
-            {result.draft && <p>Era rimasto aperto. Ultima serie: {relDay(s.date)}.</p>}
+            <h2 id="result-title">{t.result.savedTitle(s.dayName)}</h2>
+            {result.draft && <p>{t.result.autoClosed(relDay(s.date, undefined, lang))}</p>}
             <dl className="sheet-stats">
               <div>
-                <dt>serie</dt>
+                <dt>{t.result.sets}</dt>
                 <dd>{sessionSetCount(s)}</dd>
               </div>
               {s.durationMin != null && (
                 <div>
-                  <dt>minuti</dt>
+                  <dt>{t.result.minutes}</dt>
                   <dd>{s.durationMin}</dd>
                 </div>
               )}
               {volume > 0 && (
                 <div>
-                  <dt>kg sollevati</dt>
-                  <dd>{fmtNum(Math.round(volume))}</dd>
+                  <dt>{t.result.kgLifted}</dt>
+                  <dd>{fmtNum(Math.round(volume), lang)}</dd>
                 </div>
               )}
             </dl>
             {result.records.length > 0 && (
               <>
-                <h3 className="records-title">Nuovi record</h3>
+                <h3 className="records-title">{t.result.newRecords}</h3>
                 <ul className="records">
                   {result.records.map((r) => (
                     <li key={`${r.name}-${r.part ?? ''}`}>
                       <span>{r.part ?? r.name}</span>
                       <span>
-                        {fmtKg(r.w)} <span className="muted">(era {fmtNum(r.prev)})</span>
+                        {fmtKg(r.w, lang)}{' '}
+                        <span className="muted">{t.result.wasPrev(fmtNum(r.prev, lang))}</span>
                       </span>
                     </li>
                   ))}
@@ -272,7 +274,7 @@ function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] })
             )}
             <div className="sheet-actions">
               <button type="button" className="btn btn-primary" onClick={close}>
-                Chiudi
+                {t.common.close}
               </button>
               {result.draft && (
                 <button
@@ -284,16 +286,16 @@ function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] })
                     go(`/allenamento/${encodeURIComponent(s.dayId)}`)
                   }}
                 >
-                  Riapri allenamento
+                  {t.result.reopenWorkout}
                 </button>
               )}
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => exportSessionPdf(s, { days, records: result.records })}
+                onClick={() => exportSessionPdf(s, { days, records: result.records, lang })}
               >
                 <FileDown size={18} aria-hidden="true" />
-                Esporta PDF
+                {t.common.exportPdf}
               </button>
             </div>
           </>

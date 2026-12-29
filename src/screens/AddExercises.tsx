@@ -7,10 +7,12 @@ import { catalogById, customExercise, fromCatalog } from '../catalog'
 import { addExercises } from '../store'
 import { go } from '../device'
 import { toast } from '../flash'
+import { useI18n } from '../i18n'
 import { ExercisePicker, type Custom } from './Picker'
 
-// Aggiunge esercizi del catalogo (o creati a mano) a un giorno della scheda
+// Add catalog or custom exercises to an existing day in the plan
 export function AddExercises({ state, dayId }: { state: AppState; dayId: string }) {
+  const { lang, t } = useI18n()
   const day = state.days.find((d) => d.id === dayId)
   const [picks, setPicks] = useState<string[]>([])
   const [customs, setCustoms] = useState<Custom[]>([])
@@ -19,10 +21,10 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
     return (
       <main className="screen">
         <div className="empty">
-          <h2>Giorno non trovato</h2>
+          <h2>{t.common.dayNotFound}</h2>
           <p>
             <a className="btn btn-secondary" href="#/scheda">
-              Torna alla scheda
+              {t.common.backToPlan}
             </a>
           </p>
         </div>
@@ -30,7 +32,7 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
     )
   }
 
-  // Esercizi del catalogo gia' nel giorno (anche i doppioni hanno id "catalogo-xxxx")
+  // Catalog exercises already in this day (duplicates carry a "catalogId-<uid>" suffix)
   const present = new Set(
     day.exercises.map((ex) => ex.id.replace(/-[a-z0-9]{12,}$/, '')).filter((id) => catalogById(id)),
   )
@@ -41,11 +43,11 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
   const confirm = () => {
     const used = new Set(state.days.flatMap((d) => d.exercises.map((ex) => ex.id)))
     const added: Exercise[] = [
-      ...picks.map((id) => fromCatalog(catalogById(id)!, used)),
+      ...picks.map((id) => fromCatalog(catalogById(id)!, used, lang)),
       ...customs.map((c) => customExercise(c.name, used)),
     ]
     addExercises(day.id, added)
-    toast(added.length === 1 ? 'Esercizio aggiunto' : `${added.length} esercizi aggiunti`)
+    toast(added.length === 1 ? t.addExercises.addedOne : t.addExercises.addedMany(added.length))
     back()
   }
 
@@ -61,7 +63,7 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
           </div>
         </div>
         <header className="head">
-          <h1>Aggiungi esercizi</h1>
+          <h1>{t.common.addExercises}</h1>
           <div className="picker-day">
             <span className="dot" aria-hidden="true" />
             {day.name}
@@ -80,7 +82,9 @@ export function AddExercises({ state, dayId }: { state: AppState; dayId: string 
       <footer className="footer">
         <div className="footer-inner">
           <button type="button" className="btn btn-primary btn-block" disabled={count === 0} onClick={confirm}>
-            <span aria-live="polite">{count ? `Aggiungi ${nEx(count)}` : 'Aggiungi esercizi'}</span>
+            <span aria-live="polite">
+              {count ? t.addExercises.addCount(nEx(count, lang)) : t.common.addExercises}
+            </span>
           </button>
         </div>
       </footer>

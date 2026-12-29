@@ -1,12 +1,13 @@
 import type { AppState, Day, Exercise } from './types'
 import { COLORS, uid } from './logic'
 import { ICONS, type IconKey } from './icons'
+import { messages } from './i18n'
 
-// Condivisione della scheda tramite link: codifica solo giorni ed esercizi (mai pesi o storico).
-// Formato compatto v1:
+// Link-based plan sharing: encodes days and exercises only (never weights or workout history).
+// Compact wire format v1:
 //   [1, [ [dayName, colorIndex, [ [exName, sets, target, rest, step, opt?], ... ], dayId?], ... ]]
-// opt (solo i campi presenti): { i?: exId, n?: note, p?: [a, b], b?: 1, k?: icon }
-// Token: 'z' + base64url(deflate-raw(utf8(json))) oppure 'u' + base64url(utf8(json))
+// opt (only present fields): { i?: exId, n?: note, p?: [a, b], b?: 1, k?: icon }
+// Token: 'z' + base64url(deflate-raw(utf8(json))) or 'u' + base64url(utf8(json))
 
 const MAX_TOKEN_LEN = 32_000
 const MAX_DAYS = 14
@@ -162,9 +163,10 @@ function fromWire(raw: unknown): Day[] | null {
         typeof opt.p[0] === 'string' &&
         typeof opt.p[1] === 'string'
       ) {
+        const t = messages().common
         ex.parts = [
-          opt.p[0].trim().slice(0, 60) || 'Esercizio A',
-          opt.p[1].trim().slice(0, 60) || 'Esercizio B',
+          opt.p[0].trim().slice(0, 60) || t.partA,
+          opt.p[1].trim().slice(0, 60) || t.partB,
         ]
       }
       if (opt?.b === 1) ex.bodyweight = true
@@ -178,7 +180,7 @@ function fromWire(raw: unknown): Day[] | null {
   return days
 }
 
-// Codifica una scheda in un token URL-safe. Comprime con deflate-raw quando conviene.
+// Encode a plan into a URL-safe token. Uses deflate-raw when smaller than uncompressed JSON
 export async function encodePlan(days: Day[], options?: { compress?: boolean }): Promise<string> {
   const bytes = encoder.encode(JSON.stringify(toWire(days)))
   if (options?.compress !== false) {
@@ -188,7 +190,7 @@ export async function encodePlan(days: Day[], options?: { compress?: boolean }):
   return `u${toBase64Url(bytes)}`
 }
 
-// Decodifica un token in Day[]; null se non valido o danneggiato.
+// Decode a share token into Day[]; returns null if invalid or corrupted
 export async function decodePlan(token: string): Promise<Day[] | null> {
   const clean = token.trim()
   if (clean.length < 2 || clean.length > MAX_TOKEN_LEN) return null
@@ -209,6 +211,7 @@ export async function decodePlan(token: string): Promise<Day[] | null> {
   }
 }
 
+// Keep #/importa/ as the canonical path so older cached installs can still open shared links
 export function buildShareUrl(token: string, loc: Pick<Location, 'origin' | 'pathname'> = window.location): string {
   return `${loc.origin}${loc.pathname}#/importa/${token}`
 }
@@ -221,17 +224,17 @@ function safeDecodeUri(s: string): string {
   }
 }
 
-// Legge il token di condivisione sia dall'hash (#/importa/<token>) sia dalla query (?scheda=<token>)
+// Read the share token from either hash (#/importa/<token>, #/import/<token>) or query (?scheda=, ?plan=)
 export function extractShareToken(loc: Pick<Location, 'hash' | 'search'>): string | null {
   const hashParts = loc.hash.replace(/^#\/?/, '').split('/').filter(Boolean)
-  if (hashParts[0] === 'importa') return hashParts[1] ? safeDecodeUri(hashParts[1]) : ''
+  if (hashParts[0] === 'importa' || hashParts[0] === 'import')
+    return hashParts[1] ? safeDecodeUri(hashParts[1]) : ''
   const params = new URLSearchParams(loc.search)
-  const fromQuery = params.get('scheda') ?? params.get('importa')
+  const fromQuery = params.get('scheda') ?? params.get('importa') ?? params.get('plan') ?? params.get('import')
   return fromQuery != null ? fromQuery.trim() : null
 }
 
-// Collega la scheda importata allo storico gia' presente sul telefono:
-// se un giorno o un esercizio esisteva gia' con lo stesso nome, riusa il suo id quando non collide.
+// Reconnect an imported plan to existing local history by reusing matching day and exercise IDs
 export function linkImportedPlan(imported: Day[], current: AppState): Day[] {
   const sessionDayIds = new Set(current.sessions.map((s) => s.dayId))
   const sessionExIds = new Set(current.sessions.flatMap((s) => s.exercises.map((e) => e.exId)))
@@ -305,7 +308,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       return true
     }
   } catch {
-    // fallback sotto
+    // Fall back to execCommand below
   }
   try {
     const ta = document.createElement('textarea')
@@ -326,7 +329,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 export async function nativeShareUrl(url: string): Promise<'shared' | 'cancelled' | 'unsupported'> {
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return 'unsupported'
   try {
-    await navigator.share({ title: 'Scheda di allenamento', url })
+    await navigator.share({ title: messages().share.nativeTitle, url })
     return 'shared'
   } catch (e) {
     if ((e as Error).name === 'AbortError') return 'cancelled'

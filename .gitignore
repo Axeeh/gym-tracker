@@ -1,17 +1,17 @@
-# node_modules e' un symlink verso node_modules.nosync (trucco anti-iCloud)
+# node_modules may be a symlink to node_modules.nosync (iCloud sync workaround)
 node_modules
 node_modules.nosync/
 dist/
 .netlify/
 node_modules 2/
 
-# I pesi personali di Alessio restano solo in locale: il repository e' pubblico
+# Personal workout backups stay local only; this repository is public
 dati/
 scripts/scheda-alessio.ts
 
 .claude/
 .DS_Store
 
-# Segreti
+# Secrets and local environment files
 .env*
 !.env.example

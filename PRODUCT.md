@@ -6,22 +6,23 @@ product
 
 ## Users
 
-One user: Alessio, at the gym, often early in the morning before work. Phone in one hand
-between sets, glancing for a few seconds, correcting a number with the thumb. Trains a
-Push / Pull / Gambe split, three days in rotation.
+People training at the gym with their phone in one hand between sets — glancing for a few
+seconds, tweaking a weight or rep count with a thumb, checking off the set, and resting.
+Originally built around a Push / Pull / Legs rotation and extended to support any custom
+split.
 
 ## Product Purpose
 
-Replace the iPhone note where weights were rewritten by hand. Open the day, find the
-exercises pre-filled with last time's values, correct what changed, tick the set, rest,
-repeat. Success: logging a set takes one tap in the common case, and progress over weeks
-is visible without effort.
+Replace handwritten gym notes where weights are copied over manually every session. Open
+the day, find every exercise pre-filled with last time's values, adjust only what changed,
+check off the set, rest, repeat. Success: logging a set takes one tap in the common case,
+and progress over weeks is visible at a glance without effort.
 
 ## Brand Personality
 
-Clean and calm, in the family of Apple Fitness and Salute: generous spacing, soft
-surfaces, big rounded numerals. One color per training day (corallo Push, blu Pull,
-verde Gambe) so the day is recognizable at a glance.
+Clean and calm, in the family of Apple Fitness and Apple Health: generous spacing, soft
+surfaces, large rounded numerals. One distinct color per training day (coral, blue, green,
+purple, yellow, pink) so each day is recognizable at a glance.
 
 ## Anti-references
 
@@ -38,5 +39,6 @@ slogans. Dense spreadsheet-like loggers. Gamification noise (streak flames, badg
 
 ## Accessibility & Inclusion
 
-WCAG AA contrast in dark and light, tap targets at least 44px (inputs 50px), body text at
-least 16px, visible focus, labelled inputs for screen readers, reduced motion respected.
+WCAG AA contrast in dark and light modes, tap targets at least 44px (inputs 50px), body
+text at least 16px, visible focus rings, labelled inputs for screen readers, keyboard
+navigation for charts, bilingual Italian/English support, and reduced motion respected.

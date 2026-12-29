@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, Minus, Plus } from 'lucide-react'
 import type { AppState, Day, DraftExercise, Exercise, Session } from '../types'
 import { draftProgress, lastLog, progressionFor } from '../logic'
-import { fmtClock, fmtKg, fmtNum, fmtSet, fmtSets, relDay } from '../format'
+import { fmtClock, fmtKg, fmtNum, fmtSet, fmtSets, nSets, relDay } from '../format'
 import {
   addSet,
   bumpWeights,
@@ -15,11 +15,12 @@ import {
 } from '../store'
 import { go, useWakeLock } from '../device'
 import { showResult, toast } from '../flash'
+import { useI18n } from '../i18n'
 import { Pictogram, Sheet, StepField } from '../ui'
 import { iconFor } from '../icons'
 
-// Un doppio tocco sul pulsante del blocco colorato vale uno, anche se nel frattempo il
-// pulsante e' diventato quello della serie o dell'esercizio dopo
+// Ignore accidental double taps on the plate CTA within 450 ms, even if the button
+// advances to the next set or next exercise in between
 let lastTap = 0
 const isDoubleTap = () => {
   const now = Date.now()
@@ -33,21 +34,22 @@ const hasValue = (d?: DraftExercise) => !!d?.sets.some((s) => s.e.some((en) => e
 const isDone = (d?: DraftExercise) => !!d && d.sets.length > 0 && d.sets.every((s) => s.done)
 
 export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
+  const { t } = useI18n()
   const day = state.days.find((d) => d.id === dayId)
   const draft = state.drafts[dayId]
   const [finishing, setFinishing] = useState(false)
   const [discarding, setDiscarding] = useState(false)
-  // Un solo esercizio aperto. undefined = non ancora scelto, null = tutti chiusi
+  // One open exercise at a time. undefined = initial auto-pick, null = all collapsed
   const [chosen, setChosen] = useState<string | null | undefined>(undefined)
   const firstOpen = useRef<string | undefined>(undefined)
   const scrollTo = useRef<string | null>(null)
 
-  // Apre (o riallinea alla scheda) l'allenamento prima di disegnare la pagina
+  // Open (or sync with the plan) before the first paint
   useLayoutEffect(() => {
     if (day) openDraft(day.id)
   }, [day])
 
-  // L'esercizio aperto si ferma sempre sotto la barra: i comandi restano nello stesso punto
+  // Keep the opened exercise anchored right beneath the top bar so primary controls stay put
   useLayoutEffect(() => {
     if (!scrollTo.current) return
     const box = document.getElementById(scrollTo.current)
@@ -56,12 +58,12 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
     scrollTo.current = null
   }, [chosen])
 
-  // Lo stesso quando riprendi un allenamento gia' iniziato
+  // Same anchor when resuming an already-started workout
   const ready = !!draft
   useLayoutEffect(() => {
     if (ready && firstOpen.current && firstOpen.current !== day?.exercises[0]?.id)
       document.getElementById(`box-${firstOpen.current}`)?.scrollIntoView({ block: 'start' })
-    // solo all'apertura
+    // Run only when the draft first becomes ready
   }, [ready])
 
   useWakeLock(!!draft)
@@ -70,11 +72,11 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
     return (
       <main className="screen">
         <div className="empty">
-          <h2>Giorno non trovato</h2>
-          <p>Forse l'hai eliminato dalla scheda.</p>
+          <h2>{t.common.dayNotFound}</h2>
+          <p>{t.workout.missingBody}</p>
           <p>
             <a className="btn btn-secondary" href="#/">
-              Torna all'inizio
+              {t.workout.backHome}
             </a>
           </p>
         </div>
@@ -85,8 +87,8 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
 
   const { done, total } = draftProgress(day, draft)
   const todo = day.exercises.filter((ex) => !isDone(draft.exercises[ex.id]))
-  // Si riparte dall'esercizio lasciato a meta', altrimenti dal primo da fare. Si decide una volta
-  // sola: finito l'esercizio, il prossimo si apre quando lo tocchi e non da solo
+  // Resume from a half-finished exercise, or start from the first unfinished one.
+  // Picked once on open; moving to the next exercise always requires an explicit tap
   firstOpen.current ??= (
     todo.find((ex) => draft.exercises[ex.id]?.sets.some((s) => s.done)) ??
     todo[0] ??
@@ -101,7 +103,7 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
 
   const canSaveAll = day.exercises.some((ex) => hasValue(draft.exercises[ex.id]))
 
-  // Il prossimo da fare dopo questo, poi si riparte dall'alto
+  // Next unfinished exercise after this one, wrapping back to the top
   const nextAfter = (ex: Exercise) => {
     const i = day.exercises.indexOf(ex)
     return [...day.exercises.slice(i + 1), ...day.exercises.slice(0, i)].find((e) => todo.includes(e))
@@ -121,24 +123,24 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
       <main className="screen workout">
         <div className="topbar">
           <div className="topbar-row workout-bar">
-            <a className="back" href="#/" aria-label="Torna alla schermata Allenamento">
+            <a className="back" href="#/" aria-label={t.workout.backHomeLabel}>
               <ChevronLeft size={28} aria-hidden="true" />
             </a>
             <h1>{day.name}</h1>
             <span className="topbar-count num">
-              {done} di {total}
-              <span className="of"> serie</span>
+              {t.workout.setsProgress(done, total)}
+              <span className="of">{t.workout.setsWord}</span>
             </span>
             {day.exercises.length > 0 && (
               <button type="button" className="btn btn-text" onClick={() => setFinishing(true)}>
-                Termina
+                {t.workout.finish}
               </button>
             )}
           </div>
           <div
             className="progress"
             role="progressbar"
-            aria-label="Serie fatte"
+            aria-label={t.workout.setsDoneLabel}
             aria-valuemin={0}
             aria-valuemax={total}
             aria-valuenow={done}
@@ -149,10 +151,10 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
 
         {day.exercises.length === 0 && (
           <div className="empty">
-            <h2>Nessun esercizio</h2>
-            <p>Aggiungi gli esercizi di questo giorno.</p>
+            <h2>{t.common.noExercises}</h2>
+            <p>{t.workout.emptyBody}</p>
             <a className="btn btn-primary" href={`#/scheda/aggiungi/${day.id}`}>
-              Aggiungi esercizi
+              {t.common.addExercises}
             </a>
           </div>
         )}
@@ -176,12 +178,12 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
 
         {day.exercises.length > 0 && (
           <button type="button" className="btn btn-secondary btn-block" onClick={() => setFinishing(true)}>
-            Termina allenamento
+            {t.workout.finishWorkout}
           </button>
         )}
         <div className="discard">
           <button type="button" className="btn btn-text danger" onClick={() => setDiscarding(true)}>
-            Scarta allenamento
+            {t.workout.discardWorkout}
           </button>
         </div>
       </main>
@@ -189,33 +191,29 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
       <Sheet open={finishing} onClose={() => setFinishing(false)} labelledBy="finish-title">
         {done > 0 ? (
           <>
-            <h2 id="finish-title">Salvare {done} serie su {total}?</h2>
-            {done < total && <p>Quelle senza spunta non vengono salvate.</p>}
+            <h2 id="finish-title">{t.workout.saveTitle(done, total)}</h2>
+            {done < total && <p>{t.workout.uncheckedNotSaved}</p>}
             <div className="sheet-actions">
               <button type="button" className="btn btn-primary" onClick={() => finish(false)}>
-                Salva
+                {t.workout.save}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setFinishing(false)}>
-                Continua ad allenarti
+                {t.workout.keepTraining}
               </button>
             </div>
           </>
         ) : (
           <>
-            <h2 id="finish-title">Nessuna serie segnata</h2>
-            <p>
-              {canSaveAll
-                ? 'Puoi salvare tutte le serie compilate così come sono.'
-                : 'Segna almeno una serie per salvare l’allenamento.'}
-            </p>
+            <h2 id="finish-title">{t.workout.noneTickedTitle}</h2>
+            <p>{canSaveAll ? t.workout.canSaveAllBody : t.workout.tickOneBody}</p>
             <div className="sheet-actions">
               {canSaveAll && (
                 <button type="button" className="btn btn-primary" onClick={() => finish(true)}>
-                  Salva le serie compilate
+                  {t.workout.saveFilledSets}
                 </button>
               )}
               <button type="button" className="btn btn-secondary" onClick={() => setFinishing(false)}>
-                Torna all'allenamento
+                {t.workout.backToWorkout}
               </button>
             </div>
           </>
@@ -223,8 +221,8 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
       </Sheet>
 
       <Sheet open={discarding} onClose={() => setDiscarding(false)} labelledBy="discard-title">
-        <h2 id="discard-title">Scartare l'allenamento?</h2>
-        <p>Le serie di oggi non verranno salvate. La scheda e lo storico restano come sono.</p>
+        <h2 id="discard-title">{t.workout.discardTitle}</h2>
+        <p>{t.workout.discardBody}</p>
         <div className="sheet-actions">
           <button
             type="button"
@@ -232,14 +230,14 @@ export function Workout({ state, dayId }: { state: AppState; dayId: string }) {
             onClick={() => {
               setDiscarding(false)
               discardDraft(day.id)
-              toast('Allenamento scartato')
+              toast(t.workout.discardedToast)
               go('/')
             }}
           >
-            Scarta allenamento
+            {t.workout.discardWorkout}
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => setDiscarding(false)}>
-            Continua ad allenarti
+            {t.workout.keepTraining}
           </button>
         </div>
       </Sheet>
@@ -268,9 +266,10 @@ function ExerciseBlock({
   onNext: (id: string) => void
   onFinish: () => void
 }) {
+  const { lang, t } = useI18n()
   const sets = draftEx?.sets ?? []
   const allDone = isDone(draftEx)
-  const goal = `${sets.length} ${ex.target != null ? `× ${ex.target}` : 'serie'}`
+  const goal = ex.target != null ? `${sets.length} × ${ex.target}` : nSets(sets.length, lang)
 
   return (
     <section id={`box-${ex.id}`} className={`ex${open ? ' is-open' : ''}${allDone ? ' is-done' : ''}`}>
@@ -290,17 +289,17 @@ function ExerciseBlock({
             <span className="row-sub">
               {open ? (
                 <>
-                  {goal} · recupero {fmtClock(ex.rest)}
+                  {goal} · {t.workout.rest(fmtClock(ex.rest))}
                   {ex.note && ` · ${ex.note}`}
                 </>
               ) : (
                 <span className="num">
                   {hasValue(draftEx)
                     ? (ex.parts ?? ['']).map((name, p) => (
-                        // Nei superset una riga per parte
+                        // Supersets show one line per part
                         <span key={p} className="part-sets">
                           {name && <span className="sr-only">{name}: </span>}
-                          {fmtSets(sets.map((s) => s.e.slice(p, p + 1)))}
+                          {fmtSets(sets.map((s) => s.e.slice(p, p + 1)), lang)}
                         </span>
                       ))
                     : goal}
@@ -309,7 +308,7 @@ function ExerciseBlock({
             </span>
           </span>
           <span className="ex-check">
-            {allDone && <Check size={24} strokeWidth={2.6} aria-label="Finito" />}
+            {allDone && <Check size={24} strokeWidth={2.6} aria-label={t.workout.done} />}
           </span>
         </button>
       </h2>
@@ -330,7 +329,7 @@ function ExerciseBlock({
   )
 }
 
-// Le serie dell'esercizio aperto: le caselle per sceglierne una e il blocco per compilarla
+// Active exercise set editor: horizontal strip to pick a set and fixed-height color plate to edit it
 function SetEditor({
   day,
   ex,
@@ -348,6 +347,7 @@ function SetEditor({
   onNext: (id: string) => void
   onFinish: () => void
 }) {
+  const { lang, t } = useI18n()
   const sets = draftEx?.sets ?? []
   const [picked, setPicked] = useState<number | null>(null)
 
@@ -359,7 +359,7 @@ function SetEditor({
   const suggestion = progressionFor(ex, sessions)
   const strip = useRef<HTMLDivElement>(null)
 
-  // Con molte serie la fila scorre di lato: la casella scelta resta in vista
+  // Keep the active set cell centered when the strip scrolls horizontally
   useLayoutEffect(() => {
     const el = strip.current
     const cell = el?.children[idx] as HTMLElement | undefined
@@ -367,15 +367,15 @@ function SetEditor({
   }, [idx, sets.length])
 
   const anyDone = sets.some((s) => s.done)
-  // Lo stesso scatto del suggerimento di progressione; 2,5 kg se l'esercizio non ne ha uno
+  // Match the exercise's progression step, falling back to 2.5 kg
   const wStep = ex.step > 0 ? ex.step : 2.5
 
-  // Cosa avevi fatto l'altra volta in questa stessa serie
+  // Previous session reference for this exact set slot
   const before = (p: number) =>
     last &&
     lastSet?.[p] && (
       <span className="before num">
-        <span>{relDay(last.session.date)}</span> <span>{fmtSet([lastSet[p]])}</span>
+        <span>{relDay(last.session.date, undefined, lang)}</span> <span>{fmtSet([lastSet[p]], lang)}</span>
       </span>
     )
 
@@ -387,21 +387,21 @@ function SetEditor({
 
   return (
     <>
-      <div ref={strip} className="set-strip" role="group" aria-label="Serie">
+      <div ref={strip} className="set-strip" role="group" aria-label={t.workout.setsGroupLabel}>
         {sets.map((s, i) => (
           <button
             key={i}
             type="button"
             className={`set-cell${s.done ? ' is-done' : ''}`}
             aria-current={i === idx ? 'true' : undefined}
-            aria-label={`Serie ${i + 1}: ${fmtSet(s.e)}${s.done ? ', fatta' : ''}`}
+            aria-label={t.workout.setCellLabel(i + 1, fmtSet(s.e, lang), s.done)}
             onClick={() => setPicked(i)}
           >
             <span className="set-top">
               {s.done ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : i + 1}
             </span>
             {s.e.map((en, p) => (
-              <span key={p}>{fmtSet([en])}</span>
+              <span key={p}>{fmtSet([en], lang)}</span>
             ))}
           </button>
         ))}
@@ -411,16 +411,14 @@ function SetEditor({
         {set ? (
           <>
             <div className="current-head">
-              <strong>
-                Serie {idx + 1} di {sets.length}
-              </strong>
+              <strong>{t.workout.setOf(idx + 1, sets.length)}</strong>
               {!ex.parts && before(0)}
-              {!last && <span>Prima volta</span>}
+              {!last && <span>{t.workout.firstTime}</span>}
             </div>
-            {/* La chiave cambia con la serie: un campo aperto non scrive su quella dopo */}
+            {/* Keyed by set index so a focused field never leaks into the next set */}
             <div className="current-rows" key={idx}>
               {(ex.parts ?? [null]).map((partName, p) => {
-                const of = `Serie ${idx + 1}${partName ? `, ${partName}` : ''}`
+                const prefix = t.workout.setPrefix(idx + 1, partName)
                 return (
                   <div key={p}>
                     {partName && (
@@ -432,23 +430,23 @@ function SetEditor({
                     <StepField
                       value={set.e[p]?.w ?? null}
                       onChange={(v) => setEntry(day.id, ex.id, idx, p, 'w', v)}
-                      label={`${of}, ${ex.bodyweight ? 'zavorra' : 'peso'} in kg`}
-                      unit={ex.bodyweight ? 'kg\nzavorra' : 'kg'}
+                      label={t.workout.weightFieldLabel(prefix, !!ex.bodyweight)}
+                      unit={t.workout.weightUnit(!!ex.bodyweight)}
                       decimals
                       placeholder={ex.bodyweight ? '0' : '–'}
                       step={wStep}
                       from={null}
-                      what={fmtKg(wStep)}
+                      what={fmtKg(wStep, lang)}
                     />
                     <StepField
                       value={set.e[p]?.r ?? null}
                       onChange={(v) => setEntry(day.id, ex.id, idx, p, 'r', v)}
-                      label={`${of}, ripetizioni`}
-                      unit="rip"
+                      label={t.workout.repsFieldLabel(prefix)}
+                      unit={t.format.repsShort}
                       placeholder={ex.target != null ? String(ex.target) : ex.bodyweight ? 'max' : '–'}
                       step={1}
                       from={ex.target}
-                      what="1 ripetizione"
+                      what={t.format.oneRep}
                     />
                   </div>
                 )
@@ -457,41 +455,45 @@ function SetEditor({
             <button
               type="button"
               className={`plate-btn${set.done ? ' is-off' : ''}`}
-              aria-label={set.done ? `Togli la spunta dalla serie ${idx + 1}` : `Serie ${idx + 1} fatta`}
+              aria-label={set.done ? t.workout.uncheckSetLabel(idx + 1) : t.workout.markSetDoneLabel(idx + 1)}
               onClick={check}
             >
               {set.done ? (
-                'Togli la spunta'
+                t.workout.uncheck
               ) : (
                 <>
                   <Check size={22} strokeWidth={3} aria-hidden="true" />
-                  Serie fatta
+                  {t.workout.setDone}
                 </>
               )}
             </button>
           </>
         ) : (
           <>
-            <div className="current-head">{next && <strong>Il prossimo è</strong>}</div>
+            <div className="current-head">{next && <strong>{t.workout.upNext}</strong>}</div>
             <div className="current-rows current-end">
-              <strong>{next ? next.name : 'Hai finito tutto'}</strong>
+              <strong>{next ? next.name : t.workout.allDone}</strong>
             </div>
-            <button type="button" className="plate-btn" onClick={() => !isDoubleTap() && (next ? onNext(next.id) : onFinish())}>
-              {next ? 'Vai al prossimo' : 'Termina allenamento'}
+            <button
+              type="button"
+              className="plate-btn"
+              onClick={() => !isDoubleTap() && (next ? onNext(next.id) : onFinish())}
+            >
+              {next ? t.workout.goToNext : t.workout.finishWorkout}
             </button>
           </>
         )}
       </div>
 
-      {/* Il testo resta fino alla fine dell'esercizio, cosi' quello che c'e' sotto non si sposta */}
+      {/* Keep the suggestion slot occupied until the exercise ends so controls below never jump */}
       {(suggestion || !!draftEx?.bumped) && (
         <div className="suggest">
           <p>
             {draftEx?.bumped
-              ? `Peso aumentato di ${fmtKg(draftEx.bumped)}`
-              : suggestion?.kind === 'obiettivo'
-                ? 'Obiettivo raggiunto l’ultima volta'
-                : `Stesso peso da ${suggestion?.times} allenamenti`}
+              ? t.workout.weightIncreased(fmtKg(draftEx.bumped, lang))
+              : suggestion?.kind === 'target'
+                ? t.workout.targetHit
+                : t.workout.sameWeight(suggestion?.times ?? 0)}
           </p>
           {!anyDone &&
             (draftEx?.bumped ? (
@@ -500,7 +502,7 @@ function SetEditor({
                 className="btn btn-secondary"
                 onClick={() => bumpWeights(day.id, ex.id, -(draftEx.bumped ?? 0))}
               >
-                Annulla
+                {t.workout.undo}
               </button>
             ) : (
               suggestion && (
@@ -509,7 +511,7 @@ function SetEditor({
                   className="btn btn-secondary"
                   onClick={() => bumpWeights(day.id, ex.id, suggestion.step)}
                 >
-                  Aumenta di {fmtNum(suggestion.step)} kg
+                  {t.workout.increaseByKg(fmtNum(suggestion.step, lang))}
                 </button>
               )
             ))}
@@ -519,16 +521,19 @@ function SetEditor({
       <div className="ex-actions">
         <button type="button" className="btn btn-text" onClick={() => addSet(day.id, ex.id)}>
           <Plus size={18} aria-hidden="true" />
-          Aggiungi serie
+          {t.workout.addSet}
         </button>
         {sets.length > 1 && (
-          <button type="button" className="btn btn-text" onClick={() => {
+          <button
+            type="button"
+            className="btn btn-text"
+            onClick={() => {
               setPicked(null)
               removeSet(day.id, ex.id)
             }}
           >
             <Minus size={18} aria-hidden="true" />
-            Togli serie
+            {t.workout.removeSet}
           </button>
         )}
       </div>

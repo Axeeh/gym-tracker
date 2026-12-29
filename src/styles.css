@@ -1,7 +1,7 @@
 /* ==========================================================================
-   Rep: token di design e componenti comuni
-   Home e allenamento stanno in workout.css
-   Tema scuro di default, chiaro se l'iPhone e' in modalita' chiara.
+   Rep: design tokens and shared components
+   Home and Workout live in workout.css.
+   Dark theme by default; switches to light when the OS prefers light mode.
    ========================================================================== */
 
 :root {
@@ -9,11 +9,11 @@
 
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto,
     'Helvetica Neue', sans-serif;
-  /* Numeri in SF Pro Rounded su iPhone, come in Fitness */
+  /* Rounded numerals (SF Pro Rounded on iOS, similar to Apple Fitness) */
   --font-num: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, system-ui,
     sans-serif;
 
-  /* Scala tipografica fissa */
+  /* Fixed typographic scale */
   --t-xs: 0.875rem;
   --t-sm: 0.9375rem;
   --t-md: 1.0625rem;
@@ -36,7 +36,7 @@
   --z-bar: 20;
   --z-toast: 50;
 
-  /* Scuro */
+  /* Dark palette */
   --bg: oklch(0.2 0.012 255);
   --surface: oklch(0.245 0.013 255);
   --surface-2: oklch(0.28 0.014 255);
@@ -51,7 +51,7 @@
   --backdrop: oklch(0 0 0 / 0.55);
   --shadow: 0 12px 40px oklch(0 0 0 / 0.5);
 
-  /* Luminosita' dei colori dei giorni */
+  /* Day color lightness */
   --fill-l: 0.67;
   --on-l: 0.2;
 }
@@ -76,7 +76,7 @@
   }
 }
 
-/* Un colore per giorno */
+/* One color per training day (keys match persisted ColorKey values) */
 [data-color='corallo'] { --hue: 40; --chroma: 0.15; }
 [data-color='blu'] { --hue: 250; --chroma: 0.12; }
 [data-color='verde'] { --hue: 155; --chroma: 0.13; }
@@ -173,7 +173,7 @@ input {
 }
 
 /* ==========================================================================
-   Struttura
+   Layout
    ========================================================================== */
 
 .screen {
@@ -246,7 +246,7 @@ input {
 }
 
 /* ==========================================================================
-   Pulsanti
+   Buttons
    ========================================================================== */
 
 .btn {
@@ -338,7 +338,7 @@ input {
 }
 
 /* ==========================================================================
-   Liste: stanno sul fondo, la riga intera si tocca da bordo a bordo
+   Lists: sit directly on the ground with thin dividers and edge-to-edge tap targets
    ========================================================================== */
 
 .group {
@@ -378,7 +378,7 @@ a.row:active {
 }
 
 .row-wrap {
-  /* Quando si apre l'editor: sotto la barra in alto, sopra quella in basso */
+  /* Keep the opened editor clear of the top and bottom bars */
   scroll-margin-block: calc(env(safe-area-inset-top) + 52px) calc(env(safe-area-inset-bottom) + 72px);
   position: relative;
 }
@@ -415,7 +415,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Barra in basso
+   Bottom tab bar
    ========================================================================== */
 
 .tabbar {
@@ -452,7 +452,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Barra in alto, barra d'azione e pittogrammi (allenamento, costruttore, catalogo)
+   Top bar, footer bar, and pictograms (workout, builder, picker)
    ========================================================================== */
 
 .topbar {
@@ -514,7 +514,7 @@ a.row:active {
   margin: 16px 0 20px;
 }
 
-/* Il pittogramma sta da solo, senza piastrella dietro */
+/* Pictogram sits directly on the surface without a background tile */
 .ex-icon {
   display: grid;
   flex: none;
@@ -548,7 +548,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Controlli
+   Controls
    ========================================================================== */
 
 .seg {
@@ -569,7 +569,7 @@ a.row:active {
   justify-content: center;
   gap: 7px;
   min-width: 44px;
-  /* Un nome lunghissimo va a capo invece di uscire dalla barra */
+  /* Wrap very long day names instead of overflowing the bar */
   max-width: 100%;
   min-height: 44px;
   padding: 0 12px;
@@ -623,7 +623,7 @@ a.row:active {
   height: 9px;
 }
 
-/* Il nome può andare a capo, il controllo resta un select nativo. */
+/* Long names wrap while preserving the native <select> control */
 .select {
   position: relative;
   display: flex;
@@ -753,7 +753,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Fogli (dialog nativo)
+   Sheets (native <dialog>)
    ========================================================================== */
 
 .sheet {
@@ -964,7 +964,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Storico
+   History
    ========================================================================== */
 
 .month {
@@ -1073,7 +1073,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Progressi
+   Progress
    ========================================================================== */
 
 .controls {
@@ -1082,7 +1082,7 @@ a.row:active {
   gap: 10px;
 }
 
-/* Il periodo sta con il grafico, la metrica e' un'altra scelta */
+/* Period stays grouped with the chart; metric is a separate choice */
 .controls .is-quiet + .seg {
   margin-top: 14px;
 }
@@ -1234,7 +1234,7 @@ a.row:active {
 
 .trend {
   flex: none;
-  /* Larghezza di "+22,2%": le linee restano incolonnate */
+  /* Wide enough for "+22.2%" so sparklines stay aligned vertically */
   min-width: 4.3rem;
   text-align: right;
   font-weight: 600;
@@ -1258,7 +1258,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Scheda
+   Plan
    ========================================================================== */
 
 .plan .row-main,
@@ -1267,7 +1267,7 @@ a.row:active {
   overflow-wrap: anywhere;
 }
 
-/* Un blocco pieno per giorno, come quello della Home: nome grande e i suoi esercizi in figura */
+/* One solid color block per day, matching Home: large name and exercise pictograms */
 .day-cards {
   display: grid;
   gap: 8px;
@@ -1314,7 +1314,7 @@ a.row:active {
   font-weight: 500;
 }
 
-/* Una riga sola: le figure che non ci stanno vanno a capo e restano nascoste */
+/* Single row: overflowing pictograms wrap out of view */
 .day-card-icons {
   display: flex;
   flex-wrap: wrap;
@@ -1340,6 +1340,14 @@ a.row:active {
 
 .plan-actions .row {
   font-weight: 600;
+}
+
+.setting-row {
+  flex-wrap: wrap;
+}
+
+.setting-row .seg {
+  flex: none;
 }
 
 .label {
@@ -1470,7 +1478,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Primo avvio
+   Welcome (first launch)
    ========================================================================== */
 
 .screen.welcome {
@@ -1480,6 +1488,10 @@ a.row:active {
 
 .welcome .head {
   margin-bottom: clamp(32px, 7svh, 72px);
+}
+
+.welcome .head-row .seg {
+  flex: none;
 }
 
 .welcome h1 {
@@ -1532,7 +1544,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Scelta degli esercizi e costruttore della scheda
+   Exercise picker and plan builder
    ========================================================================== */
 
 .picker-day {
@@ -1673,7 +1685,7 @@ a.row:active {
 }
 
 /* ==========================================================================
-   Movimento ridotto
+   Reduced motion
    ========================================================================== */
 
 @media (prefers-reduced-motion: reduce) {

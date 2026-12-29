@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { CalendarDays, ChevronRight, FileDown, Trash2 } from 'lucide-react'
 import type { AppState, Session } from '../types'
 import { byDateDesc, sessionSetCount, sessionVolume } from '../logic'
-import { fmtDate, fmtMonth, fmtNum, fmtSets, nEx } from '../format'
+import { fmtDate, fmtMonth, fmtNum, fmtSets, nEx, nSets, nWorkouts } from '../format'
 import { deleteSession } from '../store'
 import { toast } from '../flash'
 import { exportSessionPdf } from '../pdf'
+import { localeFor, useI18n } from '../i18n'
 import { Sheet } from '../ui'
 
 export function History({ state }: { state: AppState }) {
+  const { lang, t } = useI18n()
   const [openId, setOpenId] = useState<string | null>(null)
   const [toDelete, setToDelete] = useState<Session | null>(null)
 
@@ -18,7 +20,7 @@ export function History({ state }: { state: AppState }) {
 
   const months: { label: string; items: Session[] }[] = []
   for (const s of real) {
-    const label = fmtMonth(s.date)
+    const label = fmtMonth(s.date, lang)
     const last = months[months.length - 1]
     if (last?.label === label) last.items.push(s)
     else months.push({ label, items: [s] })
@@ -32,8 +34,8 @@ export function History({ state }: { state: AppState }) {
     const volume = open ? sessionVolume(s) : 0
     const sub =
       s.source === 'note'
-        ? `${nEx(s.exercises.length)} · ${fmtMonth(s.date)}`
-        : `${s.durationMin ? `${s.durationMin} min · ` : ''}${sessionSetCount(s)} serie`
+        ? `${nEx(s.exercises.length, lang)} · ${fmtMonth(s.date, lang)}`
+        : `${s.durationMin ? `${s.durationMin} min · ` : ''}${nSets(sessionSetCount(s), lang)}`
     return (
       <div key={s.id} className="row-wrap" data-color={colorOf(s)}>
         <button
@@ -45,7 +47,7 @@ export function History({ state }: { state: AppState }) {
         >
           <time className="history-date num" dateTime={s.date}>
             <strong>{date.getDate()}</strong>
-            {date.toLocaleDateString('it-IT', { weekday: 'short' })}
+            {date.toLocaleDateString(localeFor(lang), { weekday: 'short' })}
           </time>
           <span className="dot" aria-hidden="true" />
           <span className="row-main">
@@ -57,7 +59,7 @@ export function History({ state }: { state: AppState }) {
         {open && (
           <div className="detail" id={`det-${s.id}`}>
             {volume > 0 && (
-              <p className="detail-volume num">{fmtNum(Math.round(volume))} kg sollevati</p>
+              <p className="detail-volume num">{t.history.kgLifted(fmtNum(Math.round(volume), lang))}</p>
             )}
             {s.exercises.map((ex) => (
               <div key={ex.exId} className="detail-ex">
@@ -67,7 +69,7 @@ export function History({ state }: { state: AppState }) {
                     {ex.parts[0]} + {ex.parts[1]}
                   </p>
                 )}
-                <p>{fmtSets(ex.sets)}</p>
+                <p>{fmtSets(ex.sets, lang)}</p>
               </div>
             ))}
             <div className="detail-actions">
@@ -79,15 +81,16 @@ export function History({ state }: { state: AppState }) {
                     color: colorOf(s),
                     days: state.days,
                     sessions: state.sessions,
+                    lang,
                   })
                 }
               >
                 <FileDown size={18} aria-hidden="true" />
-                Esporta PDF
+                {t.common.exportPdf}
               </button>
               <button type="button" className="btn btn-text danger" onClick={() => setToDelete(s)}>
                 <Trash2 size={18} aria-hidden="true" />
-                Elimina
+                {t.common.delete}
               </button>
             </div>
           </div>
@@ -99,15 +102,15 @@ export function History({ state }: { state: AppState }) {
   return (
     <main className="screen history">
       <header className="head">
-        <h1>Storico</h1>
-        {real.length > 0 && <p>{real.length === 1 ? '1 allenamento' : `${real.length} allenamenti`}</p>}
+        <h1>{t.history.title}</h1>
+        {real.length > 0 && <p>{nWorkouts(real.length, lang)}</p>}
       </header>
 
       {real.length === 0 && (
         <div className="empty">
           <CalendarDays size={32} aria-hidden="true" />
-          <h2>Ancora nessun allenamento</h2>
-          <p>Termina il primo allenamento per salvare serie e pesi.</p>
+          <h2>{t.history.emptyTitle}</h2>
+          <p>{t.history.emptyBody}</p>
         </div>
       )}
 
@@ -119,8 +122,8 @@ export function History({ state }: { state: AppState }) {
       ))}
 
       {notes.length > 0 && (
-        <section aria-label="Punto di partenza">
-          <h2 className="month">Pesi dalle note</h2>
+        <section aria-label={t.history.startingPointLabel}>
+          <h2 className="month">{t.history.weightsFromNotes}</h2>
           <div className="group">{notes.map(item)}</div>
         </section>
       )}
@@ -128,11 +131,8 @@ export function History({ state }: { state: AppState }) {
       <Sheet open={!!toDelete} onClose={() => setToDelete(null)} labelledBy="del-title">
         {toDelete && (
           <>
-            <h2 id="del-title">Eliminare questo allenamento?</h2>
-            <p>
-              {toDelete.dayName} del {fmtDate(toDelete.date)}. Sparisce anche dai grafici e non si può
-              recuperare.
-            </p>
+            <h2 id="del-title">{t.history.deleteTitle}</h2>
+            <p>{t.history.deleteBody(toDelete.dayName, fmtDate(toDelete.date, lang))}</p>
             <div className="sheet-actions">
               <button
                 type="button"
@@ -141,13 +141,13 @@ export function History({ state }: { state: AppState }) {
                   deleteSession(toDelete.id)
                   setToDelete(null)
                   setOpenId(null)
-                  toast('Allenamento eliminato')
+                  toast(t.history.deletedToast)
                 }}
               >
-                Elimina
+                {t.common.delete}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setToDelete(null)}>
-                Annulla
+                {t.common.cancel}
               </button>
             </div>
           </>

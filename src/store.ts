@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { AppState, Day, Draft, DraftExercise, Exercise, Session } from './types'
 import { freshState, templateState } from './seed'
+import { getLang, messages } from './i18n'
 import {
   applyEntry,
   COLORS,
@@ -18,6 +19,7 @@ import {
   type RecordHit,
 } from './logic'
 
+// Persisted storage key — never change without migrating existing user data
 const KEY = 'scheda.v1'
 
 let state: AppState = load()
@@ -32,7 +34,7 @@ function load(): AppState {
       if (parsed) return parsed
     }
   } catch {
-    // dati illeggibili: si riparte dalla scheda iniziale
+    // Unreadable storage: start from a clean state
   }
   return freshState()
 }
@@ -61,7 +63,7 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l)
 }
 
-// Se l'app e' aperta in due schede, restano allineate
+// Keep multiple open browser tabs in sync
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key !== KEY || !e.newValue) return
@@ -72,7 +74,7 @@ if (typeof window !== 'undefined') {
         emit()
       }
     } catch {
-      // ignorato
+      // Ignore malformed external updates
     }
   })
 }
@@ -81,7 +83,7 @@ export const getState = () => state
 export const didSaveFail = () => saveFailed
 export const useAppState = () => useSyncExternalStore(subscribe, getState)
 
-// ---------- helper interni ----------
+// ---------- internal helpers ----------
 
 const findDay = (s: AppState, dayId: string) => s.days.find((d) => d.id === dayId)
 
@@ -104,14 +106,14 @@ function mapDraftExercise(
   }
 }
 
-// ---------- allenamento in corso ----------
+// ---------- active workout ----------
 
 export function openDraft(dayId: string) {
   set((s) => {
     const day = findDay(s, dayId)
     if (!day) return s
     let current: Draft | undefined = s.drafts[dayId]
-    // Aperto ore fa solo per guardare: si riparte da adesso, altrimenti la durata sarebbe sbagliata
+    // Opened hours ago just to peek: restart from now so the duration stays accurate
     if (current && Date.now() - Date.parse(current.startedAt) > 3 * 36e5 && !isStarted(day, current, s.sessions))
       current = undefined
     const draft = current ? syncDraft(day, current, s.sessions) : createDraft(day, s.sessions)
@@ -135,7 +137,7 @@ export function setEntry(
   )
 }
 
-// Segna una serie come fatta. Se le ripetizioni sono vuote, vale l'obiettivo
+// Toggle a set's done state. Ticking with empty reps fills in the exercise's target reps
 export function toggleDone(dayId: string, exId: string, setIdx: number): boolean {
   let nowDone = false
   set((s) => {
@@ -174,7 +176,7 @@ export function removeSet(dayId: string, exId: string) {
   set((s) => mapDraftExercise(s, dayId, exId, (d) => ({ ...d, sets: dropSet(d.sets) })))
 }
 
-// Aggiunge (o toglie, con delta negativo) peso a tutte le serie non ancora fatte
+// Add (or subtract, with a negative delta) weight across all unticked sets
 export function bumpWeights(dayId: string, exId: string, delta: number) {
   set((s) =>
     mapDraftExercise(s, dayId, exId, (d) => ({
@@ -214,7 +216,7 @@ export function finishDraft(
   return { session, records: saveSession(session) }
 }
 
-// Salva l'allenamento al posto della bozza del suo giorno
+// Persist a completed session and remove its active draft
 function saveSession(session: Session): RecordHit[] {
   const records = newRecords(
     session,
@@ -228,7 +230,7 @@ function saveSession(session: Session): RecordHit[] {
   return records
 }
 
-// Chiude un allenamento dimenticato aperto, uno per volta. Restituisce anche la bozza, per riaprirlo
+// Auto-close one forgotten workout at a time; also returns the draft so the user can reopen it
 export function closeStaleDraft(): { session: Session; records: RecordHit[]; draft: Draft } | null {
   const session = staleSessions(state)[0]
   if (!session) return null
@@ -236,7 +238,7 @@ export function closeStaleDraft(): { session: Session; records: RecordHit[]; dra
   return { session, records: saveSession(session), draft }
 }
 
-// Annulla la chiusura automatica: l'allenamento torna in corso com'era
+// Undo an auto-close and restore the workout draft as it was
 export function reopenDraft(session: Session, draft: Draft) {
   set((s) => ({
     ...s,
@@ -248,7 +250,7 @@ export function reopenDraft(session: Session, draft: Draft) {
   }))
 }
 
-// ---------- scheda ----------
+// ---------- plan ----------
 
 export function updateDay(dayId: string, patch: Partial<Pick<Day, 'name' | 'color'>>) {
   set((s) => mapDay(s, dayId, (d) => ({ ...d, ...patch })))
@@ -261,7 +263,7 @@ export function addDay(): string {
     const color = COLORS.find((c) => !used.has(c)) ?? COLORS[s.days.length % COLORS.length]
     return {
       ...s,
-      days: [...s.days, { id, name: `Giorno ${s.days.length + 1}`, color, exercises: [] }],
+      days: [...s.days, { id, name: messages().common.defaultDayN(s.days.length + 1), color, exercises: [] }],
     }
   })
   return id
@@ -307,7 +309,7 @@ export function moveExercise(dayId: string, exId: string, dir: -1 | 1) {
   )
 }
 
-// ---------- storico e backup ----------
+// ---------- history and backups ----------
 
 export function deleteSession(id: string) {
   set((s) => ({ ...s, sessions: s.sessions.filter((x) => x.id !== id) }))
@@ -321,19 +323,18 @@ export function replaceState(next: AppState) {
   set(() => ({ ...next, onboarded: true }))
 }
 
-// ---------- primo avvio e nuova scheda ----------
+// ---------- onboarding and plan replacement ----------
 
 export function startFromTemplate() {
-  set((s) => ({ ...templateState(), sessions: s.sessions }))
+  set((s) => ({ ...templateState(getLang()), sessions: s.sessions }))
 }
 
-// Sostituisce i giorni della scheda. Lo storico resta; gli allenamenti in corso no
+// Replace plan days while preserving workout history; clears any in-progress drafts
 export function replacePlan(days: Day[]) {
   set((s) => ({ ...s, days, drafts: {}, onboarded: true }))
 }
 
-// Ripristina giorni e allenamenti in corso precedenti (es. annullando un'importazione da link)
+// Restore previous days and drafts (e.g. when undoing a link import)
 export function restorePlan(days: Day[], drafts: AppState['drafts']) {
   set((s) => ({ ...s, days, drafts, onboarded: true }))
 }
-

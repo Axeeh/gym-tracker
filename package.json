@@ -2,13 +2,19 @@
   "name": "gym-tracker",
   "private": true,
   "version": "1.0.0",
+  "description": "Rep — offline-first gym log PWA for tracking weights, reps, and progress.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Axeeh/gym-tracker.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "icons": "python3 scripts/icone.py"
+    "icons": "python3 scripts/icons.py"
   },
   "dependencies": {
     "lucide-react": "^1.48.0",

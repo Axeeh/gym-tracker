@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-// ---------- percorsi (hash, cosi' funziona su qualsiasi hosting statico) ----------
+// ---------- hash routing (works on any static host) ----------
 
 export type Route =
   | { name: 'home' }
@@ -23,15 +23,18 @@ function safeDecode(s: string) {
 
 export function parseHash(hash: string): Route {
   const [first, second, third] = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
-  if (first === 'allenamento' && second) return { name: 'workout', dayId: safeDecode(second) }
-  if (first === 'progressi') return { name: 'progress' }
-  if (first === 'storico') return { name: 'history' }
-  if (first === 'scheda' && second === 'aggiungi' && third)
+  if ((first === 'allenamento' || first === 'workout') && second)
+    return { name: 'workout', dayId: safeDecode(second) }
+  if (first === 'progressi' || first === 'progress') return { name: 'progress' }
+  if (first === 'storico' || first === 'history') return { name: 'history' }
+  if ((first === 'scheda' || first === 'plan') && (second === 'aggiungi' || second === 'add') && third)
     return { name: 'add', dayId: safeDecode(third) }
-  if (first === 'scheda' && second) return { name: 'planDay', dayId: safeDecode(second) }
-  if (first === 'scheda') return { name: 'plan' }
-  if (first === 'crea') return { name: 'builder' }
-  if (first === 'importa') return { name: 'import', token: second ? safeDecode(second) : '' }
+  if ((first === 'scheda' || first === 'plan') && second)
+    return { name: 'planDay', dayId: safeDecode(second) }
+  if (first === 'scheda' || first === 'plan') return { name: 'plan' }
+  if (first === 'crea' || first === 'create') return { name: 'builder' }
+  if (first === 'importa' || first === 'import')
+    return { name: 'import', token: second ? safeDecode(second) : '' }
   return { name: 'home' }
 }
 
@@ -52,13 +55,13 @@ export const go = (path: string) => {
   location.hash = path
 }
 
-// Cambia percorso senza lasciare il vecchio link nella cronologia (usato dopo un import da link)
+// Navigate without leaving the previous URL in history (used after importing a shared link)
 export const replaceRoute = (path: string) => {
   history.replaceState(null, '', `${location.pathname}#${path}`)
   window.dispatchEvent(new Event('hashchange'))
 }
 
-// ---------- schermo sempre acceso durante l'allenamento ----------
+// ---------- keep the screen awake during a workout ----------
 
 export function useWakeLock(active: boolean) {
   useEffect(() => {
@@ -69,7 +72,7 @@ export function useWakeLock(active: boolean) {
       try {
         lock = await navigator.wakeLock.request('screen')
       } catch {
-        // non disponibile (es. batteria scarica): pazienza
+        // Unavailable (e.g. low battery mode): ignore
       }
     }
     const onVisible = () => {
@@ -85,16 +88,16 @@ export function useWakeLock(active: boolean) {
   }, [active])
 }
 
-// ---------- installazione ----------
+// ---------- PWA install hints ----------
 
-// Su quale telefono spiegare come aggiungere l'app alla schermata Home (null se gia' installata)
+// Detect which platform install instructions to display (null when already installed)
 export function installHint(): 'ios' | 'android' | null {
   const standalone =
     matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   if (standalone) return null
   const ua = navigator.userAgent
-  // iPad recenti si presentano come Mac, ma con il touch
+  // Modern iPads report a Macintosh user agent with multi-touch support
   if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios'
   if (/Android/.test(ua)) return 'android'
   return null

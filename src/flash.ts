@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { AppState, Day, Draft, Session } from './types'
 import type { RecordHit } from './logic'
 
-// Piccoli store per messaggi temporanei: toast, riepilogo di fine allenamento e scheda importata
+// Lightweight stores for transient UI messages: toasts, post-workout summary, and imported plan notices
 
 function createSignal<T>(initial: T) {
   let value = initial
@@ -33,7 +33,7 @@ export function toast(text: string) {
 
 export const useToast = () => useSyncExternalStore(toastSignal.subscribe, toastSignal.get)
 
-// draft presente = chiuso da solo, e si puo' riaprire
+// When draft is present, the session was auto-closed and can still be reopened
 export type Result = { session: Session; records: RecordHit[]; draft?: Draft } | null
 const resultSignal = createSignal<Result>(null)
 

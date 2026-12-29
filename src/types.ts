@@ -1,25 +1,26 @@
-// Colori disponibili per i giorni della scheda
+// Available color tokens for plan days.
+// Persisted in localStorage (scheda.v1), backups, and CSS selectors — keep keys stable.
 export type ColorKey = 'corallo' | 'blu' | 'verde' | 'viola' | 'giallo' | 'rosa'
 
-// Un valore registrato: peso in kg e ripetizioni. null = non indicato
+// A single logged entry: weight in kg and reps. null = omitted
 export type Entry = { w: number | null; r: number | null }
 
 export type Exercise = {
   id: string
   name: string
   note?: string
-  // Superset: i due esercizi fatti in coppia. Assente = esercizio singolo
+  // Superset: pair of exercises done back-to-back. Omitted = single exercise
   parts?: [string, string]
-  // Ripetizioni obiettivo, un numero unico. null = nessun obiettivo (es. max)
+  // Target rep count (single number). null = no fixed target (e.g. max reps)
   target: number | null
   sets: number
-  // Secondi di recupero tra una serie e l'altra
+  // Rest time between sets in seconds
   rest: number
-  // Aumento di peso proposto quando chiudi l'obiettivo in tutte le serie
+  // Suggested weight increment once the target is hit across all sets
   step: number
-  // Corpo libero: il peso, se c'e', e' zavorra aggiunta
+  // Bodyweight exercise: weight, when present, represents added load
   bodyweight?: boolean
-  // Chiave in ICONS; assente = indovinata dal nome
+  // Key in ICONS; omitted = guessed from the exercise name
   icon?: string
 }
 
@@ -30,7 +31,7 @@ export type Day = {
   exercises: Exercise[]
 }
 
-// Una serie salvata: un Entry per parte (1 normale, 2 superset)
+// A logged exercise: one Entry per part (1 for standard, 2 for supersets)
 export type LoggedExercise = {
   exId: string
   name: string
@@ -45,7 +46,7 @@ export type Session = {
   color: ColorKey
   date: string
   durationMin?: number
-  // 'note' = punto di partenza importato dalle note dell'iPhone
+  // 'note' = starting weights imported from a plain-text note
   source?: 'note'
   exercises: LoggedExercise[]
 }
@@ -55,18 +56,18 @@ export type DraftSet = { e: Entry[]; done: boolean }
 export type DraftExercise = {
   exId: string
   sets: DraftSet[]
-  // kg gia' aggiunti con il suggerimento di progressione, per poterlo annullare
+  // Added kg applied from the progression suggestion, so it can be undone
   bumped?: number
 }
 
-// Allenamento in corso, salvato a ogni modifica
+// In-progress workout, persisted on every change
 export type Draft = {
   dayId: string
   startedAt: string
-  // Quando hai spuntato l'ultima serie: e' la data con cui si salva l'allenamento.
-  // Assente nelle bozze nate prima di questo campo
+  // Timestamp of the last checked set: used as the saved workout date.
+  // Absent in drafts created before this field was introduced
   lastDoneAt?: string
-  // Ultima attivita' dopo "Riapri": rimanda la chiusura automatica senza spostare la data
+  // Latest activity after reopening an auto-closed workout: delays the next auto-close without shifting the date
   reopenedAt?: string
   exercises: Record<string, DraftExercise>
 }
@@ -77,6 +78,6 @@ export type AppState = {
   sessions: Session[]
   drafts: Record<string, Draft>
   lastBackup?: string
-  // false finche' non si sceglie da dove partire al primo avvio
+  // false until the user picks a starting point on the Welcome screen
   onboarded: boolean
 }

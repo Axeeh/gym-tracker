@@ -4,33 +4,48 @@ import { replaceState, startFromTemplate } from '../store'
 import { readBackup } from '../backup'
 import { installHint } from '../device'
 import { toast } from '../flash'
+import { setLang, useI18n } from '../i18n'
+import { Seg } from '../ui'
 
-// Primo avvio: si sceglie da dove partire
+// First launch screen: choose how to start
 export function Welcome() {
+  const { lang, t } = useI18n()
   const hint = installHint()
   const fileRef = useRef<HTMLInputElement>(null)
 
   return (
     <main className="screen welcome">
       <header className="head">
-        <h1>Rep</h1>
-        <p>I dati restano su questo telefono</p>
+        <div className="head-row">
+          <h1>Rep</h1>
+          <Seg
+            quiet
+            label={t.common.language}
+            value={lang}
+            onChange={setLang}
+            options={[
+              { value: 'it', label: 'IT' },
+              { value: 'en', label: 'EN' },
+            ]}
+          />
+        </div>
+        <p>{t.welcome.subtitle}</p>
       </header>
 
       {hint === 'ios' && (
         <div className="install">
           <p>
-            <strong>I dati di Safari non passano all’app.</strong> Tocca <Share size={17} aria-label="Condividi" />{' '}
-            e poi «Aggiungi alla schermata Home» <SquarePlus size={17} aria-hidden="true" />.
-            Apri Rep dall’icona prima di iniziare.
+            <strong>{t.welcome.iosLead}</strong> {t.welcome.iosTouch}{' '}
+            <Share size={17} aria-label={t.welcome.iosShareLabel} /> {t.welcome.iosThen}{' '}
+            <SquarePlus size={17} aria-hidden="true" />. {t.welcome.iosEnd}
           </p>
         </div>
       )}
       {hint === 'android' && (
         <div className="install">
           <p>
-            Nel menu del browser scegli <strong>«Installa app»</strong> o «Aggiungi a schermata Home».
-            Apri Rep dall’icona prima di iniziare.
+            {t.welcome.androidBefore} <strong>{t.welcome.androidStrong}</strong>{' '}
+            {t.welcome.androidAfter}
           </p>
         </div>
       )}
@@ -41,19 +56,19 @@ export function Welcome() {
           className="btn btn-primary btn-block choice"
           onClick={() => {
             startFromTemplate()
-            toast('Scheda pronta, buon allenamento')
+            toast(t.welcome.templateReady)
           }}
         >
-          Usa Push, Pull, Legs
+          {t.welcome.useTemplate}
           <ArrowRight size={24} aria-hidden="true" />
         </button>
         <div className="group">
           <a className="row choice" href="#/crea">
-            Crea la tua scheda
+            {t.welcome.createPlan}
             <ChevronRight className="row-end" size={22} aria-hidden="true" />
           </a>
           <button type="button" className="row choice" onClick={() => fileRef.current?.click()}>
-            Ripristina un backup
+            {t.welcome.restoreBackup}
             <ChevronRight className="row-end" size={22} aria-hidden="true" />
           </button>
         </div>
@@ -66,9 +81,9 @@ export function Welcome() {
         onChange={async (e) => {
           const next = await readBackup(e.target.files?.[0])
           e.target.value = ''
-          if (!next) return toast('Questo file non è un backup di Rep')
+          if (!next) return toast(t.welcome.invalidBackup)
           replaceState(next)
-          toast('Backup ripristinato')
+          toast(t.welcome.backupRestored)
         }}
       />
     </main>

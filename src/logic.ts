@@ -15,7 +15,7 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 
 export const partCount = (ex: { parts?: [string, string] }) => (ex.parts ? 2 : 1)
 
-// Sessioni dalla piu' recente alla piu' vecchia
+// Sessions sorted newest to oldest
 export function byDateDesc(sessions: Session[]) {
   return [...sessions].sort((a, b) => b.date.localeCompare(a.date))
 }
@@ -24,7 +24,7 @@ export function byDateAsc(sessions: Session[]) {
   return [...sessions].sort((a, b) => a.date.localeCompare(b.date))
 }
 
-// L'ultima volta che hai fatto un esercizio (compreso il punto di partenza dalle note)
+// Most recent log for an exercise (including starting weights imported from notes)
 export function lastLog(
   sessions: Session[],
   exId: string,
@@ -36,7 +36,7 @@ export function lastLog(
   return null
 }
 
-// Serie precompilate con i valori dell'ultima volta
+// Pre-fill sets with values from the last logged session
 export function prefillSets(ex: Exercise, sessions: Session[]): DraftSet[] {
   const last = lastLog(sessions, ex.id)
   const n = partCount(ex)
@@ -56,7 +56,7 @@ export function createDraft(day: Day, sessions: Session[], now = new Date()): Dr
   return { dayId: day.id, startedAt: now.toISOString(), exercises }
 }
 
-// Allinea un allenamento in corso alla scheda, se nel frattempo e' cambiata
+// Reconcile an in-progress draft with the current plan if the plan changed mid-workout
 export function syncDraft(day: Day, draft: Draft, sessions: Session[]): Draft {
   const exercises: Draft['exercises'] = {}
   for (const ex of day.exercises) {
@@ -76,13 +76,13 @@ export function syncDraft(day: Day, draft: Draft, sessions: Session[]): Draft {
   return { ...draft, exercises }
 }
 
-// 'obiettivo' = ripetizioni chiuse in tutte le serie, 'stesso-peso' = pesi uguali da piu' volte
+// 'target' = target reps hit on every set, 'same-weight' = identical weights across consecutive sessions
 export type Suggestion =
-  | { kind: 'obiettivo'; step: number; reps: number }
-  | { kind: 'stesso-peso'; step: number; times: number }
+  | { kind: 'target'; step: number; reps: number }
+  | { kind: 'same-weight'; step: number; times: number }
 
-// Doppia progressione: se l'ultima volta hai chiuso l'obiettivo in tutte le serie, sali di peso.
-// Altrimenti, se hai usato gli stessi pesi per almeno due allenamenti di fila, proponi di salire
+// Double progression: suggest increasing weight when target reps were hit across all sets last time,
+// or when the exact same weights were used for at least two workouts in a row
 export function progressionFor(ex: Exercise, sessions: Session[]): Suggestion | null {
   if (!(ex.step > 0)) return null
   const last = lastLog(sessions, ex.id)
@@ -97,13 +97,13 @@ export function progressionFor(ex: Exercise, sessions: Session[]): Suggestion | 
         row.length > 0 &&
         row.every((en) => en.r != null && en.r >= target && en.w != null && en.w > 0),
     )
-  if (ok) return { kind: 'obiettivo', step: ex.step, reps: target }
+  if (ok) return { kind: 'target', step: ex.step, reps: target }
   const times = sameWeightStreak(sessions, ex.id)
-  return times >= 2 ? { kind: 'stesso-peso', step: ex.step, times } : null
+  return times >= 2 ? { kind: 'same-weight', step: ex.step, times } : null
 }
 
-// Quanti allenamenti di fila, partendo dall'ultimo, hanno gli stessi pesi serie per serie.
-// Le note dell'iPhone non contano: sono un punto di partenza, non un allenamento con una data vera
+// Count consecutive recent sessions that used the exact same set-by-set weights.
+// Imported note sessions are ignored because they represent starting weights, not dated workouts
 export function sameWeightStreak(sessions: Session[], exId: string): number {
   const logs: Entry[][][] = []
   for (const s of byDateDesc(sessions)) {
@@ -120,7 +120,7 @@ export function sameWeightStreak(sessions: Session[], exId: string): number {
 const hasAllWeights = (sets: Entry[][]) =>
   sets.every((row) => row.length > 0 && row.every((en) => en.w != null && en.w > 0))
 
-// Confronta le serie in comune: una serie in piu' o in meno non cambia il peso usato
+// Compare only shared set indices: adding or dropping an extra set does not change the working weight
 function sameWeights(a: Entry[][], b: Entry[][]) {
   if (!hasAllWeights(b)) return false
   const n = Math.min(a.length, b.length)
@@ -131,8 +131,8 @@ function sameWeights(a: Entry[][], b: Entry[][]) {
   return true
 }
 
-// Cambia un valore di una serie. Il peso si porta dietro le serie successive non ancora fatte
-// che avevano lo stesso peso: una piramide voluta (40, 40, 35) resta com'e' dalla serie diversa in poi
+// Update a set value. Weight changes propagate to subsequent unticked sets that shared the old weight,
+// preserving intentional pyramids (e.g. 40, 40, 35) from the first differing set onward
 export function applyEntry(
   sets: DraftSet[],
   setIdx: number,
@@ -153,8 +153,8 @@ export function applyEntry(
   })
 }
 
-// Toglie una serie: l'ultima non ancora fatta, cosi' non si perde una serie segnata.
-// Se sono tutte fatte toglie l'ultima. Ne resta sempre almeno una
+// Remove the last unticked set so logged sets are never lost.
+// Only removes the final set when all sets are ticked. Always keeps at least one set
 export function dropSet(sets: DraftSet[]): DraftSet[] {
   if (sets.length <= 1) return sets
   const open = sets.findLastIndex((s) => !s.done)
@@ -174,7 +174,7 @@ export function draftProgress(day: Day, draft: Draft | undefined) {
   return { total, done }
 }
 
-// Un allenamento solo aperto e mai toccato non e' iniziato: e' ancora uguale a come nasce
+// A draft that was opened and never edited does not count as started
 export function isStarted(day: Day, draft: Draft | undefined, sessions: Session[]) {
   if (!draft) return false
   const fresh = createDraft(day, sessions)
@@ -208,30 +208,30 @@ export function draftToSession(
     dayName: day.name,
     color: day.color,
     date: now.toISOString(),
-    // Un allenamento lasciato aperto per ore non ha una durata sensata
+    // Omit duration when a workout sat open for hours
     durationMin: minutes > 0 && minutes <= 240 ? minutes : undefined,
     exercises,
   }
 }
 
-// ---------- chiusura automatica ----------
+// ---------- auto-close ----------
 
-// Dopo quanto tempo dall'ultima serie spuntata un allenamento si considera finito
+// Delay after the last ticked set before a forgotten workout is automatically saved
 export const STALE_MS = 2 * 36e5
 
-// Una serie appena spuntata. In un allenamento riaperto la data resta quella di allora
+// Record a newly ticked set; reopened workouts preserve their original session date
 export function markActivity(draft: Draft, now = new Date()): Draft {
   const at = now.toISOString()
   return draft.reopenedAt ? { ...draft, reopenedAt: at } : { ...draft, lastDoneAt: at }
 }
 
-// Con quale data si salva: l'ultima serie spuntata, non il momento in cui premi Termina
+// Saved session timestamp: the last ticked set rather than the moment Finish is tapped
 export function draftEnd(draft: Draft, includeAll: boolean, now = new Date()): Date {
   return !includeAll && draft.lastDoneAt ? new Date(draft.lastDoneAt) : now
 }
 
-// Gli allenamenti dimenticati aperti, dal piu' vecchio, gia' pronti da salvare. Senza serie spuntate
-// non si chiude da solo: non c'e' niente di certo da mettere nello storico
+// Forgotten workouts ready to auto-save, oldest first.
+// Drafts without any ticked sets are left open since nothing was confirmed
 export function staleSessions(state: AppState, now = new Date()): Session[] {
   const stale: Session[] = []
   for (const day of state.days) {
@@ -258,7 +258,7 @@ export function sessionVolume(s: Session) {
 
 export type RecordHit = { name: string; part?: string; w: number; prev: number }
 
-// Nuovi massimali di peso rispetto a tutte le sessioni precedenti
+// New max-weight personal records compared against all earlier sessions
 export function newRecords(session: Session, previous: Session[]): RecordHit[] {
   const hits: RecordHit[] = []
   for (const log of session.exercises) {
@@ -288,7 +288,7 @@ function maxWeight(sets: Entry[][], part: number): number | null {
   return max
 }
 
-// Il giorno che tocca oggi: quello dopo l'ultimo allenamento fatto
+// Next day in rotation after the most recently completed workout
 export function nextDayId(days: Day[], sessions: Session[]): string | undefined {
   const last = byDateDesc(sessions).find(
     (s) => s.source !== 'note' && days.some((d) => d.id === s.dayId),
@@ -302,7 +302,7 @@ export function lastDone(sessions: Session[], dayId: string): Session | undefine
   return byDateDesc(sessions).find((s) => s.dayId === dayId && s.source !== 'note')
 }
 
-export type Metric = 'carico' | 'ripetizioni'
+export type Metric = 'weight' | 'reps'
 export type Point = { date: string; value: number; sessionId: string; note: boolean }
 
 export function progressSeries(
@@ -317,7 +317,7 @@ export function progressSeries(
     if (!log) continue
     const entries = log.sets.map((row) => row[part]).filter((en): en is Entry => !!en)
     let value: number | null = null
-    if (metric === 'carico') {
+    if (metric === 'weight') {
       for (const en of entries) if (en.w != null && (value == null || en.w > value)) value = en.w
     } else {
       const r = entries.reduce((sum, en) => sum + (en.r ?? 0), 0)
@@ -329,39 +329,36 @@ export function progressSeries(
   return points
 }
 
-// ---------- periodo ----------
+// ---------- period filter ----------
 
-export type Range = 'sett' | 'mese' | 'trimestre' | 'max'
-const RANGE_DAYS: Record<Exclude<Range, 'max'>, number> = { sett: 7, mese: 30, trimestre: 90 }
+export type Range = 'week' | 'month' | 'quarter' | 'max'
+const RANGE_DAYS: Record<Exclude<Range, 'max'>, number> = { week: 7, month: 30, quarter: 90 }
 
-// Da quando parte il periodo; null = dall'inizio
+// Start timestamp for the selected period; null = all time
 export function rangeStart(range: Range, now = new Date()): string | null {
   if (range === 'max') return null
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - RANGE_DAYS[range]).toISOString()
 }
 
-// Gli allenamenti del periodo, piu' l'ultimo prima: e' il punto di confronto. Senza, in una
-// settimana con un solo allenamento non ci sarebbe niente da confrontare
+// Sessions inside the period plus the last session before it as a baseline comparison
 export function inRange<T extends { date: string }>(points: T[], from: string | null): T[] {
   if (from == null) return points
   const i = points.findIndex((p) => p.date >= from)
   return i === -1 ? [] : points.slice(Math.max(0, i - 1))
 }
 
-// ---------- progresso: peso e ripetizioni insieme ----------
+// ---------- combined progress score (weight + reps) ----------
 
-// A corpo libero il carico e' il corpo piu' la zavorra. Il peso vero non lo chiediamo: ne basta
-// uno plausibile, serve solo a confrontare la stessa persona con se stessa
+// Bodyweight exercises add a fixed 75 kg reference plus any added load so reps and load combine cleanly
 const BODY_KG = 75
 
-// Quanto vale una serie: piu' peso o piu' ripetizioni la fanno salire (formula di Epley, la stessa
-// che stima il massimale). null = quella parte non e' stata scritta
+// Epley-based set score combining load and reps. null = component not logged
 function effort(ex: Exercise, en: Entry) {
   const load = ex.bodyweight ? BODY_KG + (en.w ?? 0) : en.w || null
   return { load, reps: en.r ? 1 + en.r / 30 : null }
 }
 
-// level e' un logaritmo: la differenza tra due level e' la variazione tra quei due allenamenti
+// level is logarithmic: the difference between two levels is the relative change between those workouts
 export type StrengthPoint = {
   date: string
   sessionId: string
@@ -370,10 +367,8 @@ export type StrengthPoint = {
   sets: Entry[][]
 }
 
-// Ogni serie si confronta con la stessa serie delle altre volte, cosi' una ripetizione in piu' si
-// vede anche se non e' nella serie migliore. Contano le serie previste dalla scheda: una in piu'
-// o una saltata non cambia il risultato. Peso e ripetizioni partono dalla prima volta in cui sono
-// scritti: le note dell'iPhone hanno solo i pesi
+// Compare each planned set slot against the same slot in earlier workouts so gaining one rep
+// on a back-off set still registers. Weight and reps each start from the first session where they were logged
 export function strengthSeries(ex: Exercise, sessions: Session[]): StrengthPoint[] {
   const slots = new Map<string, { first: number; last: number }>()
   const sums: Omit<StrengthPoint, 'level'>[] = []
@@ -411,7 +406,7 @@ const round1 = (v: number) => Math.round(v * 10) / 10 || 0
 const mean = (list: number[]) => list.reduce((sum, v) => sum + v, 0) / list.length
 const pctBetween = (from: number, to: number) => (Math.exp(to - from) - 1) * 100
 
-// Il progresso di un esercizio in %, rispetto al primo punto
+// Percentage progress of an exercise relative to its first point
 export const strengthPoints = (points: StrengthPoint[]): Point[] =>
   points.map(({ date, sessionId, note, level }) => ({
     date,
@@ -420,7 +415,7 @@ export const strengthPoints = (points: StrengthPoint[]): Point[] =>
     value: round1(pctBetween(points[0].level, level)),
   }))
 
-// La serie migliore di un allenamento, per riassumerlo in una riga
+// Best set of a workout for single-line summaries
 export function topSet(ex: Exercise, sets: Entry[][]): Entry[] {
   const score = (row: Entry[]) =>
     row.reduce((sum, en) => {
@@ -432,16 +427,15 @@ export function topSet(ex: Exercise, sets: Entry[][]): Entry[] {
 
 export type ExerciseTrend = {
   ex: Exercise
-  // La serie migliore dell'ultima volta, anche se e' prima del periodo. null = mai fatto
+  // Best set from the latest session (even if outside the active period). null = never done
   top: Entry[] | null
   points: Point[]
-  // null = nel periodo non c'e' un confronto
+  // null = not enough data inside the selected period to compute a delta
   change: number | null
 }
 
-// Il giorno intero: la media dei progressi dei suoi esercizi. In percentuale ogni esercizio conta
-// uguale, altrimenti la pressa coprirebbe tutto il resto. Un esercizio saltato mantiene l'ultimo
-// valore e uno aggiunto dopo parte da 0: nessuno dei due fa scendere la linea
+// Whole-day progress: equal-weighted average percentage progress across exercises.
+// Skipped exercises hold their last value and newly added ones start at 0 so neither causes false drops
 export function dayProgress(
   day: Day,
   sessions: Session[],
@@ -480,11 +474,11 @@ export function dayProgress(
     if (hit)
       points.push({ date: s.date, value: round1(mean(now)), sessionId: s.id, note: s.source === 'note' })
   }
-  // Prima del periodo gli esercizi possono avere punti di confronto in date diverse: resta l'ultima
+  // Exercises may have different pre-period baseline dates; trim to a single baseline point
   return { points: inRange(points, from), exercises, lastDate }
 }
 
-// Controlla un backup importato prima di sostituire i dati
+// Validate an imported backup before replacing local data
 export function normalizeState(raw: unknown): AppState | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Partial<AppState>
@@ -507,7 +501,7 @@ export function normalizeState(raw: unknown): AppState | null {
     sessions: o.sessions,
     drafts: o.drafts && typeof o.drafts === 'object' ? o.drafts : {},
     lastBackup: typeof o.lastBackup === 'string' ? o.lastBackup : undefined,
-    // I dati salvati prima del primo avvio guidato hanno gia' una scheda
+    // Backups exported before onboarding existed already contain a plan
     onboarded: typeof o.onboarded === 'boolean' ? o.onboarded : o.days.length > 0,
   }
 }

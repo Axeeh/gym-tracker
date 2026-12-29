@@ -2,29 +2,25 @@ import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
 import type { AppState, ColorKey, Day, Exercise } from '../types'
 import { COLORS, uid } from '../logic'
-import { catalogById, customExercise, fromCatalog } from '../catalog'
+import { catalogById, catalogName, customExercise, fromCatalog } from '../catalog'
 import { replacePlan } from '../store'
 import { go } from '../device'
 import { toast } from '../flash'
 import { nEx } from '../format'
+import { useI18n } from '../i18n'
 import { ExercisePicker, type Custom } from './Picker'
 
 type BuilderDay = { key: string; name: string; color: ColorKey; picks: string[]; customs: Custom[] }
 
-const PRESETS = [
-  { label: 'Push, Pull, Legs', names: ['Push', 'Pull', 'Legs'] },
-  { label: 'Upper, Lower', names: ['Upper', 'Lower'] },
-  { label: 'Full body', names: ['Full body'] },
-  { label: 'A, B, C', names: ['Giorno A', 'Giorno B', 'Giorno C'] },
-]
-
 const makeDays = (names: string[]): BuilderDay[] =>
   names.map((name, i) => ({ key: uid(), name, color: COLORS[i % COLORS.length], picks: [], customs: [] }))
 
-// Crea una scheda da zero: giorni, poi gli esercizi di ogni giorno, poi il riepilogo
+// Build a plan from scratch: pick days, pick exercises per day, then review and save
 export function Builder({ state }: { state: AppState }) {
-  const [days, setDays] = useState<BuilderDay[]>(() => makeDays(PRESETS[0].names))
-  // -1 = giorni, 0..n-1 = esercizi del giorno, n = riepilogo
+  const { lang, t } = useI18n()
+  const presets = t.builder.presets
+  const [days, setDays] = useState<BuilderDay[]>(() => makeDays(presets[0].names))
+  // -1 = days step, 0..n-1 = exercises for each day, n = review summary
   const [step, setStep] = useState(-1)
   const total = days.length + 2
   const current = step >= 0 && step < days.length ? days[step] : null
@@ -34,7 +30,7 @@ export function Builder({ state }: { state: AppState }) {
     window.scrollTo(0, 0)
   }, [step])
 
-  // Sempre sullo stato piu' recente: due tocchi rapidi non si sovrascrivono
+  // Functional update so rapid taps never clobber each other
   const patchDay = (key: string, fn: (d: BuilderDay) => Partial<BuilderDay>) =>
     setDays((ds) => ds.map((d) => (d.key === key ? { ...d, ...fn(d) } : d)))
 
@@ -46,16 +42,16 @@ export function Builder({ state }: { state: AppState }) {
   const create = () => {
     const used = new Set<string>()
     const plan: Day[] = days.map((d) => {
-      // Stesso nome di un giorno esistente: stesso id, cosi' lo storico resta collegato
+      // Reuse an existing day's ID when the name matches so history stays connected
       const existing = state.days.find((x) => x.name.trim().toLowerCase() === d.name.trim().toLowerCase())
       const exercises: Exercise[] = [
-        ...d.picks.map((id) => fromCatalog(catalogById(id)!, used)),
+        ...d.picks.map((id) => fromCatalog(catalogById(id)!, used, lang)),
         ...d.customs.map((c) => customExercise(c.name, used)),
       ]
       return { id: existing?.id ?? uid(), name: d.name.trim(), color: d.color, exercises }
     })
     replacePlan(plan)
-    toast('Scheda creata, buon allenamento')
+    toast(t.builder.createdToast)
     go('/')
   }
 
@@ -69,11 +65,9 @@ export function Builder({ state }: { state: AppState }) {
           <div className="topbar-row">
             <button type="button" className="back" onClick={back}>
               <ChevronLeft size={26} aria-hidden="true" />
-              {step === -1 ? 'Annulla' : 'Indietro'}
+              {step === -1 ? t.common.cancel : t.common.back}
             </button>
-            <span className="topbar-count">
-              Passo {step + 2} di {total}
-            </span>
+            <span className="topbar-count">{t.builder.stepOf(step + 2, total)}</span>
           </div>
           <div className="progress" aria-hidden="true">
             <span style={{ transform: `scaleX(${(step + 2) / total})` }} />
@@ -83,11 +77,11 @@ export function Builder({ state }: { state: AppState }) {
         {step === -1 && (
           <>
             <header className="head">
-              <h1>Giorni</h1>
+              <h1>{t.builder.daysTitle}</h1>
             </header>
 
-            <div className="presets" role="group" aria-label="Combinazioni di giorni">
-              {PRESETS.map((p) => (
+            <div className="presets" role="group" aria-label={t.builder.presetsLabel}>
+              {presets.map((p) => (
                 <button
                   key={p.label}
                   type="button"
@@ -107,7 +101,7 @@ export function Builder({ state }: { state: AppState }) {
                     className="text-input"
                     value={d.name}
                     maxLength={24}
-                    aria-label={`Nome del giorno ${i + 1}`}
+                    aria-label={t.builder.dayNameLabel(i + 1)}
                     onChange={(e) => {
                       const name = e.target.value
                       patchDay(d.key, () => ({ name }))
@@ -116,7 +110,7 @@ export function Builder({ state }: { state: AppState }) {
                   <button
                     type="button"
                     className="icon-btn plain"
-                    aria-label={`Togli ${d.name || `il giorno ${i + 1}`}`}
+                    aria-label={t.builder.removeDayLabel(d.name, i + 1)}
                     disabled={days.length <= 1}
                     onClick={() => setDays((ds) => ds.filter((x) => x.key !== d.key))}
                   >
@@ -132,7 +126,7 @@ export function Builder({ state }: { state: AppState }) {
                     onClick={() =>
                       setDays((ds) => [
                         ...ds,
-                        ...makeDays([`Giorno ${ds.length + 1}`]).map((d) => ({
+                        ...makeDays([t.common.defaultDayN(ds.length + 1)]).map((d) => ({
                           ...d,
                           color: COLORS[ds.length % COLORS.length],
                         })),
@@ -140,7 +134,7 @@ export function Builder({ state }: { state: AppState }) {
                     }
                   >
                     <Plus size={20} aria-hidden="true" />
-                    Aggiungi un giorno
+                    {t.builder.addDay}
                   </button>
                 </div>
               )}
@@ -151,7 +145,7 @@ export function Builder({ state }: { state: AppState }) {
         {current && (
           <>
             <header className="head">
-              <h1>Scegli esercizi</h1>
+              <h1>{t.builder.chooseExercisesTitle}</h1>
               <div className="picker-day" data-color={current.color}>
                 <span className="dot" aria-hidden="true" />
                 {current.name}
@@ -180,12 +174,12 @@ export function Builder({ state }: { state: AppState }) {
         {step === days.length && (
           <>
             <header className="head">
-              <h1>Rivedi scheda</h1>
+              <h1>{t.builder.reviewTitle}</h1>
             </header>
             <div className="group">
               {days.map((d, i) => {
                 const names = [
-                  ...d.picks.map((id) => catalogById(id)!.name),
+                  ...d.picks.map((id) => catalogName(catalogById(id)!, lang)),
                   ...d.customs.map((c) => c.name),
                 ]
                 return (
@@ -201,8 +195,8 @@ export function Builder({ state }: { state: AppState }) {
                       <span className="row-title">{d.name}</span>
                       <span className="row-sub">
                         {names.length
-                          ? `${nEx(names.length)} · ${names.join(', ')}`
-                          : 'Nessun esercizio'}
+                          ? `${nEx(names.length, lang)} · ${names.join(', ')}`
+                          : t.common.noExercises}
                       </span>
                     </span>
                     <ChevronRight className="row-end" size={20} aria-hidden="true" />
@@ -210,11 +204,7 @@ export function Builder({ state }: { state: AppState }) {
                 )
               })}
             </div>
-            {hasPlan && (
-              <p className="muted">
-                Sostituisce la scheda attuale. Lo storico dei tuoi allenamenti resta.
-              </p>
-            )}
+            {hasPlan && <p className="muted">{t.builder.replaceNotice}</p>}
           </>
         )}
       </main>
@@ -223,18 +213,20 @@ export function Builder({ state }: { state: AppState }) {
         <div className="footer-inner">
           {step === -1 && (
             <button type="button" className="btn btn-primary btn-block" disabled={!namesOk} onClick={() => setStep(0)}>
-              Scegli gli esercizi
+              {t.builder.chooseExercisesBtn}
             </button>
           )}
           {current && (
             <button type="button" className="btn btn-primary btn-block" onClick={() => setStep(step + 1)}>
-              {step < days.length - 1 ? 'Avanti' : 'Rivedi scheda'}
-              <span className="num" aria-live="polite">· {nEx(count)}</span>
+              {step < days.length - 1 ? t.builder.next : t.builder.reviewTitle}
+              <span className="num" aria-live="polite">
+                · {nEx(count, lang)}
+              </span>
             </button>
           )}
           {step === days.length && (
             <button type="button" className="btn btn-primary btn-block" onClick={create}>
-              Crea la scheda
+              {t.builder.createPlanBtn}
             </button>
           )}
         </div>

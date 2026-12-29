@@ -1,12 +1,12 @@
 /* ==========================================================================
-   Home e allenamento.
-   Il colore del giorno sta in un posto solo: il blocco pieno (.plate).
-   Nella Home e' l'allenamento da iniziare, dentro l'allenamento e' la serie in corso.
+   Home and Workout.
+   The day color appears in one focal surface: the solid block (.plate).
+   On Home it marks the next workout to start; in Workout it holds the active set.
    ========================================================================== */
 
 .plate {
   border-radius: var(--radius-xl);
-  /* Un po' piu' chiaro dei segni dei grafici: sopra ci va testo scuro da leggere al volo */
+  /* Slightly lighter than chart marks so dark ink reads effortlessly on top */
   background: oklch(0.72 var(--chroma) var(--hue));
   color: var(--day-on);
 }
@@ -123,7 +123,7 @@
   overflow-wrap: anywhere;
 }
 
-/* I nomi lunghi scritti da chi usa l'app non devono occupare mezzo schermo */
+/* Prevent long user-entered day names from taking over half the screen */
 .today h1.is-long {
   font-size: 2.5rem;
   line-height: 1.02;
@@ -139,10 +139,10 @@
 }
 
 /* ==========================================================================
-   Allenamento: barra in alto
+   Workout: top bar
    ========================================================================== */
 
-/* Spazio in fondo: anche l'ultimo esercizio deve poter salire sotto la barra */
+/* Bottom padding lets even the last exercise scroll cleanly beneath the top bar */
 .screen.workout {
   padding-bottom: max(env(safe-area-inset-bottom) + 40px, 100dvh - 620px);
 }
@@ -174,7 +174,7 @@
 }
 
 /* ==========================================================================
-   Allenamento: esercizi
+   Workout: exercises
    ========================================================================== */
 
 .ex-list {
@@ -183,7 +183,7 @@
 
 .ex {
   position: relative;
-  /* La barra in alto e' fissa: l'esercizio aperto si ferma sotto */
+  /* Sticky top bar clearance so the opened exercise aligns cleanly underneath */
   scroll-margin-top: calc(env(safe-area-inset-top) + 55px);
 }
 
@@ -233,8 +233,7 @@
   padding: 0 var(--gutter) 12px;
 }
 
-/* Le serie: una casella ciascuna, si tocca per sceglierla. Sempre una fila sola, cosi' il
-   blocco sotto non cambia posto quando le serie sono tante */
+/* Horizontal set strip: always a single row so the plate below never shifts height */
 .set-strip {
   display: grid;
   position: relative;
@@ -298,8 +297,8 @@
 }
 
 /* --------------------------------------------------------------------------
-   La serie in corso. L'altezza dipende solo dal numero di righe, cosi' il
-   pulsante resta nello stesso punto da una serie all'altra
+   Active set plate. Fixed height by row count so the primary CTA stays
+   at the exact same vertical position across sets
    -------------------------------------------------------------------------- */
 
 .current {
@@ -331,7 +330,7 @@
   font-weight: 700;
 }
 
-/* Se manca spazio si accorcia la data, mai il peso */
+/* Truncate the date first when narrow, never the weight */
 .before {
   display: flex;
   gap: 5px;
@@ -414,7 +413,7 @@
   cursor: default;
 }
 
-/* Numero e unita' centrati insieme: il campo si allarga con le cifre */
+/* Number and unit centered together; input grows with digit count */
 .field {
   display: flex;
   align-items: baseline;
@@ -423,7 +422,7 @@
   height: 100%;
   border-radius: var(--radius-m);
   cursor: text;
-  --unit-w: 36px;
+  --unit-w: 42px;
   container-type: inline-size;
 }
 
@@ -447,7 +446,7 @@
   background: transparent;
   color: inherit;
   font-family: var(--font-num);
-  /* I valori lunghi (102,25) si rimpiccioliscono quanto basta per stare tra - e + */
+  /* Long values (e.g. 102.25) scale down just enough to fit between - and + */
   font-size: min(var(--num-size, 3.25rem), (100cqi - var(--unit-w)) / (var(--chars, 2) * 0.62 + 0.1));
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -459,7 +458,7 @@
   --num-size: 2.375rem;
 }
 
-/* Piu' leggero: e' l'obiettivo, non ancora un valore scritto */
+/* Lighter weight indicates the target placeholder rather than a logged value */
 .field input::placeholder {
   color: inherit;
   opacity: 0.68;
@@ -500,7 +499,7 @@
   -webkit-line-clamp: 3;
 }
 
-/* Il posto del suggerimento resta occupato fino alla fine dell'esercizio */
+/* Keep the suggestion slot occupied until the exercise finishes */
 .suggest {
   display: flex;
   align-items: center;
@@ -536,7 +535,7 @@
 }
 
 @media (max-width: 350px) {
-  /* Nei superset conta di piu' leggere il nome della parte che la data */
+  /* In supersets, showing the part name matters more than the relative date */
   .part-name .before span:first-child {
     display: none;
   }

@@ -8,23 +8,26 @@ import {
   type Point,
   type RecordHit,
 } from './logic'
-import { fmtKg, fmtNum, fmtShortDate, fmtTime } from './format'
+import { fmtKg, fmtNum, fmtShortDate, fmtTime, nSets } from './format'
 import { toast } from './flash'
+import { getLang, localeFor, messages, type Lang } from './i18n'
 
 export type WorkoutPdfOptions = {
   color?: ColorKey
   days?: Day[]
   sessions?: Session[]
   records?: RecordHit[]
+  lang?: Lang
 }
 
 export type DayProgressPdfOptions = {
   metric?: Metric
   now?: Date
+  lang?: Lang
 }
 
 // ============================================================================
-// Costanti di pagina (A4 in punti tipografici) e palette per stampa
+// Page constants (A4 in typographic points) and print palette
 // ============================================================================
 
 const PAGE_W = 595.28
@@ -59,7 +62,7 @@ const DAY_PALETTE: Record<ColorKey, { accent: Rgb; soft: Rgb }> = {
 }
 
 // ============================================================================
-// Codifica WinAnsi (Windows-1252) e larghezze approssimate per Helvetica
+// WinAnsi (Windows-1252) encoding and approximate Helvetica glyph metrics
 // ============================================================================
 
 const WIN_ANSI_EXTRA: Record<number, number> = {
@@ -77,7 +80,7 @@ const WIN_ANSI_EXTRA: Record<number, number> = {
   0x203a: 0x9b, // ›
 }
 
-// Mappa un testo Unicode nei byte WinAnsi validi (sostituendo spazi speciali e caratteri non supportati)
+// Map Unicode text to valid WinAnsi bytes, normalizing special spaces and unsupported glyphs
 function toWinAnsiBytes(input: string): number[] {
   const bytes: number[] = []
   const normalized = input.replace(/[\u00a0\u202f\u2007\u2009]/g, ' ')
@@ -102,8 +105,8 @@ function toWinAnsiBytes(input: string): number[] {
   return bytes
 }
 
-// Formatta una stringa PDF in puro ASCII a 7 bit (ottale \ddd per i byte >= 128)
-// cosi' la lunghezza in caratteri coincide sempre con la lunghezza in byte nella tabella xref
+// Format a PDF string in pure 7-bit ASCII (octal \ddd for bytes >= 128)
+// so character length always equals byte length in the xref table
 function pdfString(text: string): string {
   let out = '('
   for (const b of toWinAnsiBytes(text)) {
@@ -116,7 +119,7 @@ function pdfString(text: string): string {
   return out + ')'
 }
 
-// Stringa UTF-16BE esadecimale (standard PDF per i metadati /Info come /Title)
+// Hex-encoded UTF-16BE string (standard PDF format for /Info metadata such as /Title)
 function pdfUtf16Hex(text: string): string {
   let hex = 'FEFF'
   for (let i = 0; i < text.length; i++) {
@@ -125,7 +128,7 @@ function pdfUtf16Hex(text: string): string {
   return `<${hex}>`
 }
 
-// Larghezze AFM in millesimi di em per Helvetica (Regular e Bold)
+// Approximate AFM glyph widths in em units for Helvetica (Regular and Bold)
 const NARROW_CHARS = new Set(['i', 'l', 'I', 'j', '!', '.', ',', ':', ';', "'", '|', ' '])
 const SEMI_NARROW = new Set(['f', 'r', 't', '(', ')', '[', ']', '-', '/', '·'])
 const WIDE_LOWER = new Set(['m', 'w'])
@@ -204,7 +207,7 @@ function truncateText(text: string, maxWidth: number, size: number, bold = false
 }
 
 // ============================================================================
-// Piccolo scrittore PDF 1.4 multipagina con coordinate dall'alto
+// Minimal multi-page PDF 1.4 writer with top-left coordinates
 // ============================================================================
 
 const n2 = (v: number) => Number(v.toFixed(2))
@@ -390,18 +393,18 @@ class PdfCanvas {
 }
 
 // ============================================================================
-// Formattazione dati dell'allenamento
+// Workout data formatting
 // ============================================================================
 
 function cap(s: string) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s
 }
 
-function fmtFullDate(iso: string): string {
+function fmtFullDate(iso: string, lang: Lang): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   return cap(
-    d.toLocaleDateString('it-IT', {
+    d.toLocaleDateString(localeFor(lang), {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -419,18 +422,19 @@ function localDateStamp(iso: string): string {
   return `${y}-${m}-${day}`
 }
 
-function slugify(text: string): string {
+function slugify(text: string, fallback: string): string {
   const clean = text
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-  return clean || 'allenamento'
+  return clean || fallback
 }
 
-export function workoutPdfFilename(session: Session): string {
-  return `allenamento-${slugify(session.dayName)}-${localDateStamp(session.date)}.pdf`
+export function workoutPdfFilename(session: Session, lang: Lang = getLang()): string {
+  const p = messages(lang).pdf
+  return `${p.workoutFilePrefix}-${slugify(session.dayName, p.defaultSlug)}-${localDateStamp(session.date)}.pdf`
 }
 
 function setVolume(row: Entry[]): number {
@@ -445,11 +449,11 @@ function exerciseVolume(ex: LoggedExercise): number {
   return v
 }
 
-function fmtEntryCell(en: Entry | undefined): string {
+function fmtEntryCell(en: Entry | undefined, lang: Lang): string {
   if (!en) return '–'
-  if (en.w != null && en.r != null) return `${fmtKg(en.w)} × ${en.r}`
-  if (en.w != null) return fmtKg(en.w)
-  if (en.r != null) return `${en.r} rip`
+  if (en.w != null && en.r != null) return `${fmtKg(en.w, lang)} × ${en.r}`
+  if (en.w != null) return fmtKg(en.w, lang)
+  if (en.r != null) return `${en.r} ${messages(lang).format.repsShort}`
   return '–'
 }
 
@@ -463,7 +467,7 @@ function resolveRecords(session: Session, options?: WorkoutPdfOptions): RecordHi
 }
 
 // ============================================================================
-// Misurazione e disegno delle schede esercizio (griglia compatta a 2 colonne)
+// Measuring and drawing exercise cards (compact 2-column grid)
 // ============================================================================
 
 const TABLE_HEAD_H = 17
@@ -486,24 +490,26 @@ function prepareExercise(
   idx: number,
   bwIds: Set<string>,
   cardW: number,
+  lang: Lang,
 ): PreparedExercise {
+  const t = messages(lang)
   const exVol = exerciseVolume(ex)
   const summary = [
-    ex.sets.length === 1 ? '1 serie' : `${ex.sets.length} serie`,
-    exVol > 0 ? `${fmtNum(Math.round(exVol))} kg` : null,
+    nSets(ex.sets.length, lang),
+    exVol > 0 ? `${fmtNum(Math.round(exVol), lang)} kg` : null,
   ]
     .filter(Boolean)
     .join(' · ')
   const isBodyweight = bwIds.has(ex.exId)
-  const nameLines = wrapText(ex.name || 'Esercizio', cardW - 42, 9.5, true)
+  const nameLines = wrapText(ex.name || t.common.defaultExercise, cardW - 42, 9.5, true)
   const partsLines = ex.parts
-    ? wrapText(`Superset: A ${ex.parts[0]} + B ${ex.parts[1]}`, cardW - 20, 7.5)
+    ? wrapText(t.pdf.supersetSummary(ex.parts[0], ex.parts[1]), cardW - 20, 7.5)
     : []
 
   const headH =
     9 +
     nameLines.length * 11.5 +
-    11.5 + // riga riepilogo serie · volume
+    11.5 + // sets · volume subtitle row
     (partsLines.length > 0 ? partsLines.length * 9.5 + 2 : 0) +
     6
 
@@ -522,18 +528,20 @@ function drawExerciseCard(
   setSlice: Entry[][],
   startNum: number,
   continued: boolean,
+  lang: Lang,
 ) {
+  const p = messages(lang).pdf
   const { idx, ex, summary, isBodyweight, nameLines, partsLines, headH } = item
 
-  // Contenitore scheda esercizio
+  // Card frame
   pdf.rect(x, cardTop, cardW, cardH, { fill: WHITE, stroke: LINE, radius: 6.5 })
 
-  // Fascia intestazione (angoli arrotondati solo in alto)
+  // Header band (rounded top corners only)
   pdf.rect(x + 0.5, cardTop + 0.5, cardW - 1, headH - 0.5, { fill: CARD_HEAD, radius: 6 })
   pdf.rect(x + 0.5, cardTop + headH - 7, cardW - 1, 7, { fill: CARD_HEAD })
   pdf.line(x, cardTop + headH, x + cardW, cardTop + headH, LINE, 0.65)
 
-  // Badge numerato
+  // Numbered badge
   pdf.rect(x + 9, cardTop + 8, 17, 15, { fill: palette.soft, radius: 4 })
   pdf.text(String(idx + 1), x + 17.5, cardTop + 18.2, {
     size: 8,
@@ -542,9 +550,9 @@ function drawExerciseCard(
     align: 'center',
   })
 
-  // Nome esercizio
+  // Exercise name
   nameLines.forEach((line, li) => {
-    const text = continued && li === nameLines.length - 1 ? `${line} (continua)` : line
+    const text = continued && li === nameLines.length - 1 ? `${line} ${p.continued}` : line
     pdf.text(text, x + 32, cardTop + 18.2 + li * 11.5, {
       size: 9.5,
       bold: true,
@@ -552,11 +560,11 @@ function drawExerciseCard(
     })
   })
 
-  // Sottotitolo compatto: numero serie e volume
+  // Compact subtitle: set count and volume
   const subY = cardTop + 18.2 + nameLines.length * 11.5
   pdf.text(summary, x + 32, subY, { size: 7.5, color: INK_3 })
 
-  // Eventuale legenda superset
+  // Optional superset legend
   if (partsLines.length > 0) {
     const py0 = subY + 10.5
     partsLines.forEach((line, li) => {
@@ -564,7 +572,7 @@ function drawExerciseCard(
     })
   }
 
-  // Tabella serie
+  // Set table
   const thY = cardTop + headH + 11.5
   const colLeft = x + 10
   const colRight = x + cardW - 10
@@ -584,7 +592,7 @@ function drawExerciseCard(
       bold: true,
       color: INK_3,
     })
-    pdf.text('VOL', colRight, thY, { size: 6.8, bold: true, color: INK_3, align: 'right' })
+    pdf.text(p.volShort, colRight, thY, { size: 6.8, bold: true, color: INK_3, align: 'right' })
 
     setSlice.forEach((row, ri) => {
       const rowTop = cardTop + headH + TABLE_HEAD_H + ri * SET_ROW_H
@@ -592,9 +600,9 @@ function drawExerciseCard(
       const textY = rowTop + 11
       const vol = setVolume(row)
       pdf.text(String(startNum + ri), colLeft, textY, { size: 8, bold: true, color: INK_3 })
-      pdf.text(fmtEntryCell(row[0]), colA, textY, { size: 8, color: INK })
-      pdf.text(fmtEntryCell(row[1]), colB, textY, { size: 8, color: INK })
-      pdf.text(vol > 0 ? fmtKg(Math.round(vol * 100) / 100) : '–', colRight, textY, {
+      pdf.text(fmtEntryCell(row[0], lang), colA, textY, { size: 8, color: INK })
+      pdf.text(fmtEntryCell(row[1], lang), colB, textY, { size: 8, color: INK })
+      pdf.text(vol > 0 ? fmtKg(Math.round(vol * 100) / 100, lang) : '–', colRight, textY, {
         size: 8,
         color: INK_2,
         align: 'right',
@@ -603,15 +611,15 @@ function drawExerciseCard(
   } else {
     const colWeight = x + 116
     const colReps = x + 172
-    pdf.text('SERIE', colLeft, thY, { size: 6.8, bold: true, color: INK_3 })
-    pdf.text(isBodyweight ? 'ZAVORRA' : 'PESO', colWeight, thY, {
+    pdf.text(p.setCol, colLeft, thY, { size: 6.8, bold: true, color: INK_3 })
+    pdf.text(isBodyweight ? p.addedCol : p.weightCol, colWeight, thY, {
       size: 6.8,
       bold: true,
       color: INK_3,
       align: 'right',
     })
-    pdf.text('RIP', colReps, thY, { size: 6.8, bold: true, color: INK_3, align: 'right' })
-    pdf.text('VOLUME', colRight, thY, { size: 6.8, bold: true, color: INK_3, align: 'right' })
+    pdf.text(p.repsCol, colReps, thY, { size: 6.8, bold: true, color: INK_3, align: 'right' })
+    pdf.text(p.volumeCol, colRight, thY, { size: 6.8, bold: true, color: INK_3, align: 'right' })
 
     setSlice.forEach((row, ri) => {
       const rowTop = cardTop + headH + TABLE_HEAD_H + ri * SET_ROW_H
@@ -620,7 +628,7 @@ function drawExerciseCard(
       const en = row[0]
       const vol = setVolume(row)
       pdf.text(String(startNum + ri), colLeft, textY, { size: 8.2, bold: true, color: INK_3 })
-      pdf.text(en?.w != null ? fmtKg(en.w) : '–', colWeight, textY, {
+      pdf.text(en?.w != null ? fmtKg(en.w, lang) : '–', colWeight, textY, {
         size: 8.2,
         bold: en?.w != null,
         color: INK,
@@ -631,7 +639,7 @@ function drawExerciseCard(
         color: INK,
         align: 'right',
       })
-      pdf.text(vol > 0 ? fmtKg(Math.round(vol * 100) / 100) : '–', colRight, textY, {
+      pdf.text(vol > 0 ? fmtKg(Math.round(vol * 100) / 100, lang) : '–', colRight, textY, {
         size: 8.2,
         color: INK_2,
         align: 'right',
@@ -641,13 +649,16 @@ function drawExerciseCard(
 }
 
 // ============================================================================
-// Costruzione del PDF dell'allenamento
+// Workout summary PDF builder
 // ============================================================================
 
 export function buildWorkoutPdf(
   session: Session,
   options?: WorkoutPdfOptions,
 ): Uint8Array<ArrayBuffer> {
+  const lang = options?.lang ?? getLang()
+  const t = messages(lang)
+  const p = t.pdf
   const liveColor =
     options?.color ??
     options?.days?.find((d) => d.id === session.dayId)?.color ??
@@ -667,18 +678,17 @@ export function buildWorkoutPdf(
   const pdf = new PdfCanvas()
   let y = MARGIN_TOP
 
-  // Barra superiore nel colore del giorno
+  // Top accent bar in the day's color
   pdf.rect(MARGIN_X, y, CONTENT_W, 3.5, { fill: palette.accent, radius: 1.75 })
   y += 16
 
-  // Intestazione compatta: titolo a sinistra, data e ora a destra
-  const kicker =
-    session.source === 'note' ? 'REP · PUNTO DI PARTENZA' : 'REP · ALLENAMENTO'
+  // Compact header: title on the left, date and time on the right
+  const kicker = session.source === 'note' ? p.kickerNote : p.kickerWorkout
   pdf.text(kicker, MARGIN_X, y, { size: 7.5, bold: true, color: palette.accent })
 
-  const fullDate = fmtFullDate(session.date)
+  const fullDate = fmtFullDate(session.date, lang)
   const rightMeta =
-    session.source === 'note' ? "Pesi importati dalle note dell'iPhone" : `Ore ${fmtTime(session.date)}`
+    session.source === 'note' ? p.noteSubtitle : p.atTime(fmtTime(session.date, lang))
   pdf.text(fullDate, PAGE_W - MARGIN_X, y + 1, { size: 9, bold: true, color: INK, align: 'right' })
   pdf.text(rightMeta, PAGE_W - MARGIN_X, y + 13, {
     size: 8,
@@ -688,25 +698,25 @@ export function buildWorkoutPdf(
 
   const titleMaxW =
     CONTENT_W - Math.max(measureText(fullDate, 9, true), measureText(rightMeta, 8)) - 16
-  const titleLines = wrapText(session.dayName || 'Allenamento', Math.max(180, titleMaxW), 19, true)
+  const titleLines = wrapText(session.dayName || t.tabs.home, Math.max(180, titleMaxW), 19, true)
   y += 19
   for (let i = 0; i < titleLines.length; i++) {
     pdf.text(titleLines[i], MARGIN_X, y + i * 21, { size: 19, bold: true, color: INK })
   }
   y += (titleLines.length - 1) * 21 + 12
 
-  // Riquadro statistiche riepilogative
+  // Summary stats box
   const totalSets = sessionSetCount(session)
   const totalVol = sessionVolume(session)
   const stats: { label: string; value: string }[] = [
-    { label: 'ESERCIZI', value: String(session.exercises.length) },
-    { label: 'SERIE', value: String(totalSets) },
+    { label: p.statExercises, value: String(session.exercises.length) },
+    { label: p.statSets, value: String(totalSets) },
   ]
   if (session.durationMin != null) {
-    stats.push({ label: 'DURATA', value: `${session.durationMin} min` })
+    stats.push({ label: p.statDuration, value: `${session.durationMin} min` })
   }
   if (totalVol > 0) {
-    stats.push({ label: 'VOLUME', value: `${fmtNum(Math.round(totalVol))} kg` })
+    stats.push({ label: p.statVolume, value: `${fmtNum(Math.round(totalVol), lang)} kg` })
   }
 
   const statH = 42
@@ -720,14 +730,14 @@ export function buildWorkoutPdf(
   })
   y += statH + 10
 
-  // Eventuali nuovi record della sessione (a 2 colonne se piu' di uno)
+  // New personal records (2 columns when more than one)
   if (records.length > 0) {
     const recRowH = 14
     const recRows = records.length > 1 ? Math.ceil(records.length / 2) : 1
     const recH = 21 + recRows * recRowH + 5
     pdf.rect(MARGIN_X, y, CONTENT_W, recH, { fill: palette.soft, radius: 7 })
     pdf.rect(MARGIN_X, y, 3, recH, { fill: palette.accent, radius: 1.5 })
-    pdf.text('NUOVI RECORD', MARGIN_X + 12, y + 14.5, {
+    pdf.text(p.newRecords, MARGIN_X + 12, y + 14.5, {
       size: 7.5,
       bold: true,
       color: palette.accent,
@@ -740,12 +750,17 @@ export function buildWorkoutPdf(
         size: 8.5,
         color: INK,
       })
-      pdf.text(`${fmtKg(rec.w)} (era ${fmtNum(rec.prev)})`, PAGE_W - MARGIN_X - 12, ry, {
-        size: 8.5,
-        bold: true,
-        color: INK,
-        align: 'right',
-      })
+      pdf.text(
+        `${fmtKg(rec.w, lang)} ${p.wasPrev(fmtNum(rec.prev, lang))}`,
+        PAGE_W - MARGIN_X - 12,
+        ry,
+        {
+          size: 8.5,
+          bold: true,
+          color: INK,
+          align: 'right',
+        },
+      )
     } else {
       const halfW = (CONTENT_W - 24 - COL_GAP) / 2
       records.forEach((rec, i) => {
@@ -753,7 +768,7 @@ export function buildWorkoutPdf(
         const row = Math.floor(i / 2)
         const rx = MARGIN_X + 12 + col * (halfW + COL_GAP)
         const ry = y + 28 + row * recRowH
-        const valText = `${fmtKg(rec.w)} (era ${fmtNum(rec.prev)})`
+        const valText = `${fmtKg(rec.w, lang)} ${p.wasPrev(fmtNum(rec.prev, lang))}`
         const valW = measureText(valText, 8, true)
         pdf.text(truncateText(rec.part ?? rec.name, halfW - valW - 8, 8), rx, ry, {
           size: 8,
@@ -770,10 +785,10 @@ export function buildWorkoutPdf(
     y += recH + 10
   }
 
-  // Elenco esercizi in griglia a 2 colonne
+  // Exercise cards in a 2-column grid
   if (session.exercises.length === 0) {
     pdf.rect(MARGIN_X, y, CONTENT_W, 42, { fill: SURFACE, stroke: LINE, radius: 7 })
-    pdf.text('Nessun esercizio registrato in questo allenamento.', MARGIN_X + 14, y + 24, {
+    pdf.text(p.emptyWorkout, MARGIN_X + 14, y + 24, {
       size: 9.5,
       color: INK_2,
     })
@@ -787,17 +802,17 @@ export function buildWorkoutPdf(
     }
 
     const prepared = session.exercises.map((ex, idx) =>
-      prepareExercise(ex, idx, bwIds, COL_W),
+      prepareExercise(ex, idx, bwIds, COL_W, lang),
     )
 
-    // Disegna gli esercizi a coppie (sinistra, destra) in ordine di esecuzione
+    // Lay out exercises in left/right pairs in workout order
     let i = 0
     while (i < prepared.length) {
       const left = prepared[i]
 
-      // Caso raro: esercizio singolo piu' alto di una pagina intera -> tutta larghezza con split
+      // Rare case: single exercise taller than a full page -> full-width with page splits
       if (left.naturalH > maxPageUsable) {
-        const fullItem = prepareExercise(left.ex, left.idx, bwIds, CONTENT_W)
+        const fullItem = prepareExercise(left.ex, left.idx, bwIds, CONTENT_W, lang)
         let offset = 0
         while (offset < fullItem.ex.sets.length) {
           ensureSpace(fullItem.headH + TABLE_HEAD_H + SET_ROW_H + CARD_PAD_BOTTOM)
@@ -805,7 +820,19 @@ export function buildWorkoutPdf(
           const count = Math.max(1, Math.floor(avail / SET_ROW_H))
           const slice = fullItem.ex.sets.slice(offset, offset + count)
           const h = fullItem.headH + TABLE_HEAD_H + slice.length * SET_ROW_H + CARD_PAD_BOTTOM
-          drawExerciseCard(pdf, fullItem, MARGIN_X, y, CONTENT_W, h, palette, slice, offset + 1, offset > 0)
+          drawExerciseCard(
+            pdf,
+            fullItem,
+            MARGIN_X,
+            y,
+            CONTENT_W,
+            h,
+            palette,
+            slice,
+            offset + 1,
+            offset > 0,
+            lang,
+          )
           y += h + ROW_GAP
           offset += slice.length
         }
@@ -818,7 +845,7 @@ export function buildWorkoutPdf(
       const rowH = canPair ? Math.max(left.naturalH, right.naturalH) : left.naturalH
 
       ensureSpace(rowH)
-      drawExerciseCard(pdf, left, MARGIN_X, y, COL_W, rowH, palette, left.ex.sets, 1, false)
+      drawExerciseCard(pdf, left, MARGIN_X, y, COL_W, rowH, palette, left.ex.sets, 1, false, lang)
       if (canPair) {
         drawExerciseCard(
           pdf,
@@ -831,6 +858,7 @@ export function buildWorkoutPdf(
           right.ex.sets,
           1,
           false,
+          lang,
         )
         i += 2
       } else {
@@ -840,14 +868,14 @@ export function buildWorkoutPdf(
     }
   }
 
-  // Pie' di pagina su tutte le pagine
+  // Page footer on every page
   const totalPages = pdf.pageCount
-  const footerLeft = `Rep · ${session.dayName} · ${fmtShortDate(session.date)}`
-  for (let p = 0; p < totalPages; p++) {
-    pdf.onPage(p, () => {
+  const footerLeft = `Rep · ${session.dayName} · ${fmtShortDate(session.date, lang)}`
+  for (let pg = 0; pg < totalPages; pg++) {
+    pdf.onPage(pg, () => {
       pdf.line(MARGIN_X, FOOTER_Y - 10, PAGE_W - MARGIN_X, FOOTER_Y - 10, LINE, 0.55)
       pdf.text(footerLeft, MARGIN_X, FOOTER_Y, { size: 7.5, color: INK_3 })
-      pdf.text(`Pagina ${p + 1} di ${totalPages}`, PAGE_W - MARGIN_X, FOOTER_Y, {
+      pdf.text(p.pageOf(pg + 1, totalPages), PAGE_W - MARGIN_X, FOOTER_Y, {
         size: 7.5,
         color: INK_3,
         align: 'right',
@@ -859,14 +887,8 @@ export function buildWorkoutPdf(
 }
 
 // ============================================================================
-// Costruzione del PDF dei progressi di un giorno della scheda (2 colonne + grafici)
+// Day progress PDF builder (2-column cards with vector charts)
 // ============================================================================
-
-const METRIC_UNIT: Record<Metric, string> = { carico: 'kg', ripetizioni: 'rip' }
-const METRIC_LABEL: Record<Metric, string> = {
-  carico: 'Peso max',
-  ripetizioni: 'Ripetizioni',
-}
 
 const POS_INK: Rgb = [0.114, 0.478, 0.31] // #1D7A4F
 const POS_BG: Rgb = [0.918, 0.969, 0.941] // #EAF7F0
@@ -874,8 +896,15 @@ const NEG_INK: Rgb = [0.722, 0.231, 0.231] // #B83B3B
 const NEG_BG: Rgb = [0.992, 0.937, 0.937] // #FDEFEF
 const NEUTRAL_BG: Rgb = [0.945, 0.949, 0.965] // #F1F2F6
 
-export function dayProgressPdfFilename(day: Day, now = new Date()): string {
-  return `progressi-${slugify(day.name)}-${localDateStamp(now.toISOString())}.pdf`
+const metricUnit = (metric: Metric, lang: Lang) =>
+  metric === 'weight' ? 'kg' : messages(lang).format.repsShort
+
+const metricLabel = (metric: Metric, lang: Lang) =>
+  metric === 'weight' ? messages(lang).pdf.metricWeight : messages(lang).pdf.metricReps
+
+export function dayProgressPdfFilename(day: Day, now = new Date(), lang: Lang = getLang()): string {
+  const p = messages(lang).pdf
+  return `${p.progressFilePrefix}-${slugify(day.name, p.defaultSlug)}-${localDateStamp(now.toISOString())}.pdf`
 }
 
 type ProgressCardItem = {
@@ -890,8 +919,8 @@ type ProgressCardItem = {
   naturalH: number
 }
 
-function fmtShortDateYear(d: Date): string {
-  return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })
+function fmtShortDateYear(d: Date, lang: Lang): string {
+  return d.toLocaleDateString(localeFor(lang), { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 function niceChartBounds(values: number[]): { lo: number; hi: number } {
@@ -922,18 +951,20 @@ function drawProgressCard(
   cardW: number,
   cardH: number,
   palette: { accent: Rgb; soft: Rgb },
+  lang: Lang,
 ) {
+  const p = messages(lang).pdf
   const { badge, partLabel, metric, unit, points, nameLines, headH } = item
 
-  // Contenitore scheda esercizio
+  // Card frame
   pdf.rect(x, cardTop, cardW, cardH, { fill: WHITE, stroke: LINE, radius: 6.5 })
 
-  // Fascia intestazione (angoli arrotondati solo in alto)
+  // Header band (rounded top corners only)
   pdf.rect(x + 0.5, cardTop + 0.5, cardW - 1, headH - 0.5, { fill: CARD_HEAD, radius: 6 })
   pdf.rect(x + 0.5, cardTop + headH - 7, cardW - 1, 7, { fill: CARD_HEAD })
   pdf.line(x, cardTop + headH, x + cardW, cardTop + headH, LINE, 0.65)
 
-  // Badge (es. "1" oppure "3A")
+  // Index badge (e.g. "1" or "3A")
   const badgeW = badge.length > 2 ? 24 : badge.length === 2 ? 21 : 17
   pdf.rect(x + 9, cardTop + 7.5, badgeW, 14.5, { fill: palette.soft, radius: 4 })
   pdf.text(badge, x + 9 + badgeW / 2, cardTop + 17.5, {
@@ -943,17 +974,17 @@ function drawProgressCard(
     align: 'center',
   })
 
-  // Nome esercizio
+  // Exercise name
   const titleX = x + 9 + badgeW + 6
   nameLines.forEach((line, li) => {
     pdf.text(line, titleX, cardTop + 17.5 + li * 11, { size: 9.2, bold: true, color: INK })
   })
 
-  // Sottotitolo: eventuale parte superset + metrica + numero rilevazioni
+  // Subtitle: optional superset part + metric + data point count
   const subParts = [
     partLabel ?? null,
-    METRIC_LABEL[metric],
-    points.length > 0 ? (points.length === 1 ? '1 dato' : `${points.length} dati`) : null,
+    metricLabel(metric, lang),
+    points.length > 0 ? p.nEntries(points.length) : null,
   ].filter(Boolean)
   const subY = cardTop + 17.5 + nameLines.length * 11
   pdf.text(truncateText(subParts.join(' · '), cardW - (titleX - x) - 10, 7.2), titleX, subY, {
@@ -965,7 +996,7 @@ function drawProgressCard(
   const padX = 10
 
   if (points.length === 0) {
-    pdf.text('Nessun dato registrato', x + cardW / 2, bodyTop + (cardH - headH) / 2 + 3, {
+    pdf.text(p.noDataLogged, x + cardW / 2, bodyTop + (cardH - headH) / 2 + 3, {
       size: 8.2,
       color: INK_3,
       align: 'center',
@@ -975,19 +1006,19 @@ function drawProgressCard(
 
   const first = points[0]
   const current = points[points.length - 1]
-  const best = points.reduce((m, p) => Math.max(m, p.value), 0)
+  const best = points.reduce((m, pt) => Math.max(m, pt.value), 0)
   const delta = Math.round((current.value - first.value) * 100) / 100
 
-  // Riga valore attuale + pillola delta + record a destra
+  // Current value + delta pill + personal best on the right
   const statY = bodyTop + 17
-  const nowStr = `${fmtNum(current.value)} ${unit}`
+  const nowStr = `${fmtNum(current.value, lang)} ${unit}`
   pdf.text(nowStr, x + padX, statY, { size: 12.5, bold: true, color: INK })
 
   if (points.length >= 2) {
     const deltaText =
       delta === 0
-        ? 'Stabile'
-        : `${delta > 0 ? '+' : '-'}${fmtNum(Math.abs(delta))} ${unit}`
+        ? p.steady
+        : `${delta > 0 ? '+' : '-'}${fmtNum(Math.abs(delta), lang)} ${unit}`
     const deltaW = measureText(deltaText, 7.2, true) + 9
     const pillX = x + padX + measureText(nowStr, 12.5, true) + 6
     const pillBg = delta > 0 ? POS_BG : delta < 0 ? NEG_BG : NEUTRAL_BG
@@ -1001,14 +1032,14 @@ function drawProgressCard(
     })
   }
 
-  pdf.text(`Record ${fmtNum(best)} ${unit}`, x + cardW - padX, statY - 1, {
+  pdf.text(p.best(`${fmtNum(best, lang)} ${unit}`), x + cardW - padX, statY - 1, {
     size: 7.4,
     bold: true,
     color: INK_2,
     align: 'right',
   })
 
-  // Area grafico vettoriale
+  // Vector chart area
   const chartTop = bodyTop + 26
   const chartBottom = cardTop + cardH - 18
   const chartH = Math.max(36, chartBottom - chartTop)
@@ -1016,7 +1047,7 @@ function drawProgressCard(
   if (points.length === 1) {
     pdf.rect(x + padX, chartTop, cardW - padX * 2, chartH, { fill: SURFACE, radius: 5 })
     pdf.text(
-      `1 solo dato (${fmtShortDate(first.date)}) · grafico dal 2° allenamento`,
+      p.singleEntryHint(fmtShortDate(first.date, lang)),
       x + cardW / 2,
       chartTop + chartH / 2 + 2.5,
       { size: 7.4, color: INK_3, align: 'center' },
@@ -1024,9 +1055,9 @@ function drawProgressCard(
     return
   }
 
-  const { lo, hi } = niceChartBounds(points.map((p) => p.value))
-  const hiLabel = fmtNum(hi)
-  const loLabel = fmtNum(lo)
+  const { lo, hi } = niceChartBounds(points.map((pt) => pt.value))
+  const hiLabel = fmtNum(hi, lang)
+  const loLabel = fmtNum(lo, lang)
   const axisW = Math.max(measureText(hiLabel, 6.8), measureText(loLabel, 6.8), 16) + 6
 
   const plotL = x + padX + axisW
@@ -1036,34 +1067,34 @@ function drawProgressCard(
   const plotB = chartBottom - 2
   const plotH = Math.max(24, plotB - plotT)
 
-  // Griglia orizzontale (alto, centro, basso)
+  // Horizontal grid lines (top, middle, bottom)
   const midY = (plotT + plotB) / 2
   pdf.line(plotL, plotT, plotR, plotT, ROW_LINE, 0.5)
   pdf.line(plotL, midY, plotR, midY, ROW_LINE, 0.45)
   pdf.line(plotL, plotB, plotR, plotB, LINE, 0.6)
 
-  // Etichette asse Y
+  // Y-axis tick labels
   pdf.text(hiLabel, plotL - 4, plotT + 2.5, { size: 6.8, color: INK_3, align: 'right' })
   pdf.text(loLabel, plotL - 4, plotB + 2, { size: 6.8, color: INK_3, align: 'right' })
 
-  // Coordinate dei punti (per data, oppure per indice se nello stesso giorno)
-  const times = points.map((p) => new Date(p.date).getTime())
+  // Point coordinates (time-scaled, or evenly spaced if logged on the same day)
+  const times = points.map((pt) => new Date(pt.date).getTime())
   const t0 = times[0]
   const t1 = times[times.length - 1]
   const byIndex = t1 - t0 < 36e5
 
-  const coords: [number, number][] = points.map((p, i) => {
+  const coords: [number, number][] = points.map((pt, i) => {
     const px =
       plotL + (byIndex ? (plotW * i) / (points.length - 1) : (plotW * (times[i] - t0)) / (t1 - t0))
-    const py = plotB - ((p.value - lo) / (hi - lo)) * plotH
+    const py = plotB - ((pt.value - lo) / (hi - lo)) * plotH
     return [px, py]
   })
 
-  // Area sfumata sotto la curva + linea vettoriale
+  // Soft shaded fill under the curve + vector line
   pdf.polygon([...coords, [coords[coords.length - 1][0], plotB], [coords[0][0], plotB]], palette.soft)
   pdf.polyline(coords, palette.accent, 1.45)
 
-  // Punti: pieni per allenamenti veri, vuoti col bordo per il punto di partenza dalle note
+  // Data points: solid for logged workouts, hollow with stroke for note baselines
   coords.forEach(([px, py], i) => {
     const isNote = points[i].note
     pdf.circle(px, py, isNote ? 2.3 : 2.5, {
@@ -1073,15 +1104,15 @@ function drawProgressCard(
     })
   })
 
-  // Asse X: data iniziale, valore iniziale e data finale
+  // X-axis: start date, starting value, and latest date
   const xLabelY = cardTop + cardH - 6
-  const startLabel = fmtShortDate(first.date)
-  const endLabel = fmtShortDate(current.date)
+  const startLabel = fmtShortDate(first.date, lang)
+  const endLabel = fmtShortDate(current.date, lang)
   pdf.text(startLabel, plotL, xLabelY, { size: 6.8, color: INK_3 })
   if (endLabel !== startLabel) {
     pdf.text(endLabel, plotR, xLabelY, { size: 6.8, color: INK_3, align: 'right' })
   }
-  const midLabel = `Inizio ${fmtNum(first.value)} ${unit}`
+  const midLabel = p.startVal(`${fmtNum(first.value, lang)} ${unit}`)
   const centerX = (plotL + plotR) / 2
   const availCenter =
     plotW - measureText(startLabel, 6.8) - (endLabel !== startLabel ? measureText(endLabel, 6.8) : 0) - 12
@@ -1095,17 +1126,20 @@ export function buildDayProgressPdf(
   sessions: Session[],
   options?: DayProgressPdfOptions,
 ): Uint8Array<ArrayBuffer> {
+  const lang = options?.lang ?? getLang()
+  const t = messages(lang)
+  const p = t.pdf
   const now = options?.now ?? new Date()
   const palette = DAY_PALETTE[day.color] ?? DAY_PALETTE.corallo
   const realDaySessions = [...sessions]
     .filter((s) => s.dayId === day.id && s.source !== 'note')
     .sort((a, b) => a.date.localeCompare(b.date))
 
-  // Prepara una scheda per ogni esercizio (due schede A/B per i superset)
+  // Prepare one card per exercise (two A/B cards for supersets)
   const items: ProgressCardItem[] = []
   day.exercises.forEach((ex, idx) => {
-    const metric: Metric = options?.metric ?? (ex.bodyweight ? 'ripetizioni' : 'carico')
-    const unit = METRIC_UNIT[metric]
+    const metric: Metric = options?.metric ?? (ex.bodyweight ? 'reps' : 'weight')
+    const unit = metricUnit(metric, lang)
     const parts: { badge: string; partIdx: number; partLabel?: string }[] = ex.parts
       ? [
           { badge: `${idx + 1}A`, partIdx: 0, partLabel: `A · ${ex.parts[0]}` },
@@ -1116,7 +1150,12 @@ export function buildDayProgressPdf(
     for (const part of parts) {
       const points = progressSeries(sessions, ex.id, metric, part.partIdx)
       const badgeW = part.badge.length > 2 ? 24 : part.badge.length === 2 ? 21 : 17
-      const nameLines = wrapText(ex.name || 'Esercizio', COL_W - (9 + badgeW + 6) - 10, 9.2, true)
+      const nameLines = wrapText(
+        ex.name || t.common.defaultExercise,
+        COL_W - (9 + badgeW + 6) - 10,
+        9.2,
+        true,
+      )
       const headH = 8 + nameLines.length * 11 + 10.5 + 5
       const naturalH = headH + 92
       items.push({
@@ -1133,57 +1172,56 @@ export function buildDayProgressPdf(
     }
   })
 
-  // Statistiche complessive del giorno
+  // Overall day statistics
   const tracked = items.filter((it) => it.points.length >= 2)
   const improved = tracked.filter(
     (it) => it.points[it.points.length - 1].value > it.points[0].value,
   )
   const allPointDates = items
-    .flatMap((it) => it.points.map((p) => p.date))
+    .flatMap((it) => it.points.map((pt) => pt.date))
     .sort((a, b) => a.localeCompare(b))
   const lastDaySession = realDaySessions[realDaySessions.length - 1]
 
   const pdf = new PdfCanvas()
   let y = MARGIN_TOP
 
-  // Barra superiore nel colore del giorno
+  // Top accent bar in the day's color
   pdf.rect(MARGIN_X, y, CONTENT_W, 3.5, { fill: palette.accent, radius: 1.75 })
   y += 16
 
-  // Intestazione
-  const kicker = options?.metric
-    ? `REP · PROGRESSI · ${METRIC_LABEL[options.metric].toUpperCase()}`
-    : 'REP · PROGRESSI'
+  // Header
+  const kicker = p.progressKicker(options?.metric ? metricLabel(options.metric, lang) : undefined)
   pdf.text(kicker, MARGIN_X, y, { size: 7.5, bold: true, color: palette.accent })
 
-  const rightTop = `Aggiornato al ${fmtShortDateYear(now)}`
+  const rightTop = p.updatedOn(fmtShortDateYear(now, lang))
   const rightSub =
     allPointDates.length >= 2
-      ? `Periodo: ${fmtShortDate(allPointDates[0])} – ${fmtShortDate(allPointDates[allPointDates.length - 1])}`
-      : realDaySessions.length === 1
-        ? '1 allenamento registrato'
-        : `${realDaySessions.length} allenamenti registrati`
+      ? p.periodRange(
+          fmtShortDate(allPointDates[0], lang),
+          fmtShortDate(allPointDates[allPointDates.length - 1], lang),
+        )
+      : p.loggedWorkouts(realDaySessions.length)
   pdf.text(rightTop, PAGE_W - MARGIN_X, y + 1, { size: 9, bold: true, color: INK, align: 'right' })
   pdf.text(rightSub, PAGE_W - MARGIN_X, y + 13, { size: 8, color: INK_3, align: 'right' })
 
   const titleMaxW =
     CONTENT_W - Math.max(measureText(rightTop, 9, true), measureText(rightSub, 8)) - 16
-  const titleLines = wrapText(day.name || 'Giorno', Math.max(180, titleMaxW), 19, true)
+  const titleLines = wrapText(day.name || t.common.defaultDay, Math.max(180, titleMaxW), 19, true)
   y += 19
   for (let i = 0; i < titleLines.length; i++) {
     pdf.text(titleLines[i], MARGIN_X, y + i * 21, { size: 19, bold: true, color: INK })
   }
   y += (titleLines.length - 1) * 21 + 12
 
-  // Riquadro KPI del giorno
+  // Day KPI summary box
   const stats: { label: string; value: string }[] = [
-    { label: 'ESERCIZI', value: String(day.exercises.length) },
-    { label: 'ALLENAMENTI', value: String(realDaySessions.length) },
+    { label: p.statExercises, value: String(day.exercises.length) },
+    { label: p.statWorkouts, value: String(realDaySessions.length) },
     {
-      label: 'IN CRESCITA',
-      value: tracked.length > 0 ? `${improved.length} su ${tracked.length}` : '–',
+      label: p.statImproved,
+      value: tracked.length > 0 ? p.improvedRatio(improved.length, tracked.length) : '–',
     },
-    { label: 'ULTIMO', value: lastDaySession ? fmtShortDate(lastDaySession.date) : '–' },
+    { label: p.statLatest, value: lastDaySession ? fmtShortDate(lastDaySession.date, lang) : '–' },
   ]
   const statH = 42
   pdf.rect(MARGIN_X, y, CONTENT_W, statH, { fill: SURFACE, stroke: LINE, radius: 7 })
@@ -1196,10 +1234,10 @@ export function buildDayProgressPdf(
   })
   y += statH + 11
 
-  // Griglia a 2 colonne di schede progresso
+  // 2-column grid of progress cards
   if (items.length === 0) {
     pdf.rect(MARGIN_X, y, CONTENT_W, 44, { fill: SURFACE, stroke: LINE, radius: 7 })
-    pdf.text('Nessun esercizio in questo giorno della scheda.', MARGIN_X + 14, y + 25, {
+    pdf.text(p.emptyProgressDay, MARGIN_X + 14, y + 25, {
       size: 9.5,
       color: INK_2,
     })
@@ -1214,22 +1252,22 @@ export function buildDayProgressPdf(
         y = MARGIN_TOP
       }
 
-      drawProgressCard(pdf, left, MARGIN_X, y, COL_W, rowH, palette)
+      drawProgressCard(pdf, left, MARGIN_X, y, COL_W, rowH, palette, lang)
       if (right) {
-        drawProgressCard(pdf, right, MARGIN_X + COL_W + COL_GAP, y, COL_W, rowH, palette)
+        drawProgressCard(pdf, right, MARGIN_X + COL_W + COL_GAP, y, COL_W, rowH, palette, lang)
       }
       y += rowH + ROW_GAP
     }
   }
 
-  // Pie' di pagina su tutte le pagine
+  // Page footer on every page
   const totalPages = pdf.pageCount
-  const footerLeft = `Rep · Progressi ${day.name} · ${fmtShortDate(now.toISOString())}`
-  for (let p = 0; p < totalPages; p++) {
-    pdf.onPage(p, () => {
+  const footerLeft = p.progressFooter(day.name, fmtShortDate(now.toISOString(), lang))
+  for (let pg = 0; pg < totalPages; pg++) {
+    pdf.onPage(pg, () => {
       pdf.line(MARGIN_X, FOOTER_Y - 10, PAGE_W - MARGIN_X, FOOTER_Y - 10, LINE, 0.55)
       pdf.text(footerLeft, MARGIN_X, FOOTER_Y, { size: 7.5, color: INK_3 })
-      pdf.text(`Pagina ${p + 1} di ${totalPages}`, PAGE_W - MARGIN_X, FOOTER_Y, {
+      pdf.text(p.pageOf(pg + 1, totalPages), PAGE_W - MARGIN_X, FOOTER_Y, {
         size: 7.5,
         color: INK_3,
         align: 'right',
@@ -1237,19 +1275,20 @@ export function buildDayProgressPdf(
     })
   }
 
-  return pdf.build(`Progressi ${day.name} — Rep`)
+  return pdf.build(p.progressDocTitle(day.name))
 }
 
 // ============================================================================
-// Condivisione (iPhone/mobile) o download diretto (desktop)
+// Share (iPhone/mobile) or direct download (desktop)
 // ============================================================================
 
-async function deliverPdf(bytes: Uint8Array<ArrayBuffer>, name: string, title: string) {
+async function deliverPdf(bytes: Uint8Array<ArrayBuffer>, name: string, title: string, lang: Lang) {
+  const p = messages(lang).pdf
   const file = new File([bytes], name, { type: 'application/pdf' })
   try {
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title })
-      toast('PDF pronto')
+      toast(p.readyToast)
       return
     }
   } catch (e) {
@@ -1261,14 +1300,16 @@ async function deliverPdf(bytes: Uint8Array<ArrayBuffer>, name: string, title: s
   a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
-  toast('PDF scaricato')
+  toast(p.downloadedToast)
 }
 
 export async function exportSessionPdf(session: Session, options?: WorkoutPdfOptions) {
+  const lang = options?.lang ?? getLang()
   await deliverPdf(
-    buildWorkoutPdf(session, options),
-    workoutPdfFilename(session),
+    buildWorkoutPdf(session, { ...options, lang }),
+    workoutPdfFilename(session, lang),
     `${session.dayName} — Rep`,
+    lang,
   )
 }
 
@@ -1277,9 +1318,11 @@ export async function exportDayProgressPdf(
   sessions: Session[],
   options?: DayProgressPdfOptions,
 ) {
+  const lang = options?.lang ?? getLang()
   await deliverPdf(
-    buildDayProgressPdf(day, sessions, options),
-    dayProgressPdfFilename(day, options?.now),
-    `Progressi ${day.name} — Rep`,
+    buildDayProgressPdf(day, sessions, { ...options, lang }),
+    dayProgressPdfFilename(day, options?.now, lang),
+    messages(lang).pdf.progressDocTitle(day.name),
+    lang,
   )
 }

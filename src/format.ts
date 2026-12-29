@@ -1,20 +1,25 @@
 import type { Day, Entry, Session } from './types'
 import { lastLog } from './logic'
+import { getLang, localeFor, messages, type Lang } from './i18n'
 
-export const fmtNum = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 2 })
+export const fmtNum = (n: number, lang: Lang = getLang()) =>
+  n.toLocaleString(localeFor(lang), { maximumFractionDigits: 2 })
 
-export const fmtKg = (n: number) => `${fmtNum(n)} kg`
+export const fmtKg = (n: number, lang: Lang = getLang()) => `${fmtNum(n, lang)} kg`
 
-// Variazione con il segno: "+6,3%", "−2%", "0%"
-export const fmtPct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtNum(Math.abs(n))}%`
+// Signed percentage delta: "+6.3%", "−2%", "0%"
+export const fmtPct = (n: number, lang: Lang = getLang()) =>
+  `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtNum(Math.abs(n), lang)}%`
 
-// "1 esercizio", "3 esercizi"
-export const nEx = (n: number) => (n === 1 ? '1 esercizio' : `${n} esercizi`)
+export const nEx = (n: number, lang: Lang = getLang()) => messages(lang).format.nEx(n)
 
-// "1 giorno", "3 giorni"
-export const nDays = (n: number) => (n === 1 ? '1 giorno' : `${n} giorni`)
+export const nDays = (n: number, lang: Lang = getLang()) => messages(lang).format.nDays(n)
 
-// Accetta sia "47,5" sia "47.5"; vuoto = null
+export const nSets = (n: number, lang: Lang = getLang()) => messages(lang).format.nSets(n)
+
+export const nWorkouts = (n: number, lang: Lang = getLang()) => messages(lang).format.nWorkouts(n)
+
+// Accepts both "47,5" and "47.5"; empty = null
 export function parseNum(text: string): number | null {
   const t = text.trim().replace(',', '.')
   if (!t) return null
@@ -33,49 +38,57 @@ export function daysAgo(iso: string, now = new Date()) {
   return Math.round((dayStart(now) - dayStart(new Date(iso))) / 86400000)
 }
 
-export function relDay(iso: string, now = new Date()) {
+export function relDay(iso: string, now = new Date(), lang: Lang = getLang()) {
+  const f = messages(lang).format
   const n = daysAgo(iso, now)
-  if (n <= 0) return 'oggi'
-  if (n === 1) return 'ieri'
-  if (n < 7) return `${n} giorni fa`
+  if (n <= 0) return f.today
+  if (n === 1) return f.yesterday
+  if (n < 7) return f.daysAgo(n)
   const w = Math.floor(n / 7)
-  if (n < 31) return w === 1 ? '1 settimana fa' : `${w} settimane fa`
+  if (n < 31) return f.weeksAgo(w)
   const m = Math.floor(n / 30)
-  return m === 1 ? '1 mese fa' : `${m} mesi fa`
+  return f.monthsAgo(m)
 }
 
-export const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })
+export const fmtDate = (iso: string, lang: Lang = getLang()) =>
+  new Date(iso).toLocaleDateString(localeFor(lang), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
 
-export const fmtShortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })
+export const fmtShortDate = (iso: string, lang: Lang = getLang()) =>
+  new Date(iso).toLocaleDateString(localeFor(lang), { day: 'numeric', month: 'short' })
 
-export const fmtLongDate = (d: Date) =>
-  d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
+export const fmtLongDate = (d: Date, lang: Lang = getLang()) =>
+  d.toLocaleDateString(localeFor(lang), { weekday: 'long', day: 'numeric', month: 'long' })
 
-export function fmtMonth(iso: string) {
-  const s = new Date(iso).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })
+export function fmtMonth(iso: string, lang: Lang = getLang()) {
+  const s = new Date(iso).toLocaleDateString(localeFor(lang), { month: 'long', year: 'numeric' })
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export const fmtTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+export const fmtTime = (iso: string, lang: Lang = getLang()) =>
+  new Date(iso).toLocaleTimeString(localeFor(lang), { hour: '2-digit', minute: '2-digit' })
 
-function fmtOne(en: Entry | undefined) {
+function fmtOne(en: Entry | undefined, lang: Lang = getLang()) {
   if (!en) return '–'
-  if (en.w != null && en.r != null) return `${fmtNum(en.w)}×${en.r}`
-  if (en.w != null) return `${fmtNum(en.w)} kg`
-  if (en.r != null) return `${en.r} rip`
+  if (en.w != null && en.r != null) return `${fmtNum(en.w, lang)}×${en.r}`
+  if (en.w != null) return `${fmtNum(en.w, lang)} kg`
+  if (en.r != null) return `${en.r} ${messages(lang).format.repsShort}`
   return '–'
 }
 
-// Una serie: "45×8", nei superset "27 kg + 14 kg"
-export const fmtSet = (row: Entry[]) => row.map(fmtOne).join(' + ')
+// Single set: "45×8", or for supersets "27 kg + 14 kg"
+export const fmtSet = (row: Entry[], lang: Lang = getLang()) =>
+  row.map((en) => fmtOne(en, lang)).join(' + ')
 
-export const fmtSets = (sets: Entry[][]) => sets.map(fmtSet).join('  ·  ')
+export const fmtSets = (sets: Entry[][], lang: Lang = getLang()) =>
+  sets.map((row) => fmtSet(row, lang)).join('  ·  ')
 
-// La scheda nel formato delle note dell'iPhone, con gli ultimi valori
-export function planAsText(days: Day[], sessions: Session[]) {
+// Plain-text export of the plan with the latest logged weights
+export function planAsText(days: Day[], sessions: Session[], lang: Lang = getLang()) {
+  const f = messages(lang).format
   return days
     .map((day, i) => {
       const lines = day.exercises.map((ex) => {
@@ -83,7 +96,7 @@ export function planAsText(days: Day[], sessions: Session[]) {
         const sets = last
           ? last.log.sets.map((row) => {
               const w = row
-                .map((en) => (en.w != null ? `${fmtNum(en.w)}kg` : ''))
+                .map((en) => (en.w != null ? `${fmtNum(en.w, lang)}kg` : ''))
                 .filter(Boolean)
                 .join(' - ')
               const r = row.map((en) => en.r).find((r) => r != null)
@@ -92,7 +105,7 @@ export function planAsText(days: Day[], sessions: Session[]) {
           : []
         return [ex.name, ...sets].join(' ').trim()
       })
-      return [`Giorno ${i + 1}, ${day.name}`, ...lines].join('\n')
+      return [f.planTextDay(i + 1, day.name), ...lines].join('\n')
     })
     .join('\n\n')
 }
