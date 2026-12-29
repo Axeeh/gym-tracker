@@ -13,7 +13,9 @@ import {
   normalizeState,
   prefillSets,
   progressionFor,
+  dayProgress,
   progressSeries,
+  rangeStart,
   staleSessions,
   syncDraft,
 } from './logic'
@@ -24,7 +26,7 @@ import {
   dayProgressPdfFilename,
   workoutPdfFilename,
 } from './pdf'
-import type { Day, DraftSet, Session } from './types'
+import type { Day, DraftSet, Exercise, Session } from './types'
 import { guessIcon, iconFor } from './icons'
 import { parseHash } from './device'
 import {
@@ -241,8 +243,113 @@ describe('progressi', () => {
     const s = base()
     s.sessions.push(session('push', '2026-09-28T08:00:00', { 'chest-press': [[50, 6], [45, 8]] }))
     expect(progressSeries(s.sessions, 'chest-press', 'carico').map((p) => p.value)).toEqual([45, 50])
-    expect(progressSeries(s.sessions, 'chest-press', 'volume').map((p) => p.value)).toEqual([660])
     expect(progressSeries(s.sessions, 'chest-press', 'ripetizioni').map((p) => p.value)).toEqual([14])
+  })
+})
+
+describe('progressi del giorno', () => {
+  const ex = (id: string, extra: Partial<Exercise> = {}): Exercise => ({
+    id, name: id, target: 8, sets: 1, rest: 60, step: 2.5, ...extra,
+  })
+  const day = (...exercises: Exercise[]): Day => ({ id: 'd', name: 'D', color: 'blu', exercises })
+  // Ogni allenamento: id esercizio -> una voce [peso, ripetizioni] per parte
+  const run = (...logs: Record<string, [number | null, number | null][]>[]): Session[] =>
+    logs.map((log, i) => ({
+      id: `s${i}`,
+      dayId: 'd',
+      dayName: 'D',
+      color: 'blu',
+      date: `2026-01-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
+      exercises: Object.entries(log).map(([exId, row]) => ({
+        exId, name: exId, sets: [row.map(([w, r]) => ({ w, r }))],
+      })),
+    }))
+  const values = (d: Day, s: Session[], from: string | null = null) =>
+    dayProgress(d, s, from).points.map((p) => p.value)
+  const change = (e: Exercise, s: Session[]) => dayProgress(day(e), s, null).exercises[0].change
+
+  it('stesso peso e una ripetizione in piu\' e\' un miglioramento', () => {
+    expect(change(ex('a'), run({ a: [[45, 8]] }, { a: [[45, 9]] }))).toBeGreaterThan(0)
+    expect(change(ex('a'), run({ a: [[45, 8]] }, { a: [[45, 7]] }))).toBeLessThan(0)
+    // Piu' peso con qualche ripetizione in meno resta un passo avanti, non un calo
+    expect(change(ex('a'), run({ a: [[45, 8]] }, { a: [[50, 6]] }))).toBeGreaterThan(0)
+  })
+
+  it('conta la ripetizione in piu\' anche fuori dalla serie migliore', () => {
+    const s = [
+      session('d', '2026-01-01', { a: [[45, 8], [45, 7], [45, 6]] }),
+      session('d', '2026-01-04', { a: [[45, 8], [45, 7], [45, 7]] }),
+    ]
+    expect(change(ex('a', { sets: 3 }), s)).toBeGreaterThan(0)
+  })
+
+  it('una serie in piu\' o saltata non cambia il progresso', () => {
+    const s = [
+      session('d', '2026-01-01', { a: [[45, 8], [45, 8]] }),
+      session('d', '2026-01-04', { a: [[45, 8], [45, 8], [30, 5]] }),
+      session('d', '2026-01-08', { a: [[45, 8]] }),
+    ]
+    expect(values(day(ex('a', { sets: 2 })), s)).toEqual([0, 0, 0])
+  })
+
+  it('parte dalle note senza ripetizioni e poi vede anche quelle', () => {
+    const s = run({ a: [[40, null]] }, { a: [[40, 8]] }, { a: [[40, 9]] })
+    expect(values(day(ex('a')), s)).toEqual([0, 0, 2.6])
+  })
+
+  it('fa la media degli esercizi, ognuno conta uguale', () => {
+    const s = run({ a: [[10, 8]], b: [[200, 8]] }, { a: [[12, 8]], b: [[200, 8]] })
+    const res = dayProgress(day(ex('a'), ex('b')), s, null)
+    expect(res.points.map((p) => p.value)).toEqual([0, 10])
+    expect(res.exercises.map((t) => t.change)).toEqual([20, 0])
+  })
+
+  it('un esercizio saltato o aggiunto dopo non fa scendere la linea', () => {
+    const s = run(
+      { a: [[10, 8]] },
+      { a: [[12, 8]] },
+      { a: [[12, 8]], b: [[50, 8]] },
+      { b: [[50, 8]] },
+    )
+    expect(values(day(ex('a'), ex('b')), s)).toEqual([0, 10, 10, 10])
+  })
+
+  it('un esercizio fatto una volta sola non entra nella media', () => {
+    const s = run({ a: [[10, 8]] }, { a: [[12, 8]], b: [[50, 8]] })
+    const res = dayProgress(day(ex('a'), ex('b')), s, null)
+    expect(res.points.map((p) => p.value)).toEqual([0, 20])
+    expect(res.exercises[1]).toMatchObject({ top: [{ w: 50, r: 8 }], change: null })
+    expect(values(day(ex('a')), s.slice(0, 1))).toEqual([])
+  })
+
+  it('a corpo libero contano ripetizioni e zavorra, nei superset entrambe le parti', () => {
+    const t = ex('t', { bodyweight: true })
+    expect(change(t, run({ t: [[null, 10]] }, { t: [[null, 11]] }))).toBeGreaterThan(0)
+    expect(change(t, run({ t: [[null, 10]] }, { t: [[10, 8]] }))).toBeGreaterThan(0)
+    const ss = ex('ss', { parts: ['A', 'B'] })
+    const s = run({ ss: [[20, 10], [10, 10]] }, { ss: [[20, 10], [10, 11]] })
+    expect(change(ss, s)).toBeGreaterThan(0)
+  })
+
+  it('un peso a zero non rompe la percentuale', () => {
+    const s = run({ a: [[0, 8]] }, { a: [[20, 8]] }, { a: [[15, 8]] })
+    expect(values(day(ex('a')), s)).toEqual([0, 0, -25])
+  })
+
+  it('nel periodo si confronta con l\'ultimo allenamento prima', () => {
+    const s = run({ a: [[10, 8]] }, { a: [[20, 8]] }, { a: [[22, 8]] })
+    expect(values(day(ex('a')), s, '2026-01-03T00:00:00.000Z')).toEqual([0, 10])
+    expect(values(day(ex('a')), s, '2026-01-04T00:00:00.000Z')).toEqual([])
+    // b non si fa dal primo giorno: il suo confronto e' piu' vecchio, la linea parte comunque da 0
+    const two = run({ a: [[10, 8]], b: [[10, 8]] }, { a: [[20, 8]] }, { a: [[22, 8]], b: [[13, 8]] })
+    expect(values(day(ex('a'), ex('b')), two, '2026-01-03T00:00:00.000Z')).toEqual([0, 20])
+  })
+
+  it('calcola da quando parte il periodo', () => {
+    const now = new Date(2026, 11, 29, 18, 0)
+    expect(rangeStart('max', now)).toBeNull()
+    expect(rangeStart('sett', now)).toBe(new Date(2026, 11, 22).toISOString())
+    expect(rangeStart('mese', now)).toBe(new Date(2026, 10, 29).toISOString())
   })
 })
 
@@ -576,12 +683,12 @@ describe('esportazione PDF', () => {
     const pushDay = push(s)
     s.sessions.push(
       session('push', '2026-10-03T18:00:00', { 'chest-press': [[45, 8], [45, 8], [45, 8]] }),
-      session('push', '2026-10-10T18:00:00', { 'chest-press': [[50, 8], [47.5, 8], [47.5, 8]] }),
+      session('push', '2026-10-10T18:00:00', { 'chest-press': [[50, 9], [47.5, 8], [47.5, 8]] }),
     )
 
-    const text = decode(buildDayProgressPdf(pushDay, s.sessions, { metric: 'volume' }))
-    expect(text).toContain('PROGRESSI \\267 KG TOTALI')
-    expect(text).toContain('(1160 kg)')
+    const text = decode(buildDayProgressPdf(pushDay, s.sessions, { metric: 'ripetizioni' }))
+    expect(text).toContain('PROGRESSI \\267 RIPETIZIONI')
+    expect(text).toContain('(25 rip)')
   })
 })
 

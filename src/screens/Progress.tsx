@@ -1,45 +1,81 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { ChevronDown, FileDown, TrendingUp } from 'lucide-react'
-import type { AppState } from '../types'
-import { progressSeries, type Metric, type Point } from '../logic'
-import { fmtDate, fmtNum, fmtShortDate } from '../format'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, FileDown, TrendingUp } from 'lucide-react'
+import type { AppState, Day, Exercise, Session } from '../types'
+import {
+  dayProgress,
+  inRange,
+  progressSeries,
+  rangeStart,
+  strengthPoints,
+  strengthSeries,
+  topSet,
+  type Metric,
+  type Point,
+  type Range,
+} from '../logic'
+import { fmtDate, fmtNum, fmtPct, fmtSet, fmtSets, fmtShortDate, relDay } from '../format'
 import { exportDayProgressPdf } from '../pdf'
 import { Seg } from '../ui'
 
-const UNIT: Record<Metric, string> = { carico: 'kg', volume: 'kg', ripetizioni: 'rip' }
+// "Progresso" mette insieme peso e ripetizioni; le altre guardano un numero alla volta
+type View = 'progresso' | Metric
 
-const METRICS: { value: Metric; label: string }[] = [
-  { value: 'carico', label: 'Peso max' },
-  { value: 'volume', label: 'Kg totali' },
+const UNIT: Record<Metric, string> = { carico: 'kg', ripetizioni: 'rip' }
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: 'progresso', label: 'Progresso' },
+  { value: 'carico', label: 'Peso' },
   { value: 'ripetizioni', label: 'Ripetizioni' },
 ]
 
-// Ricorda la scelta mentre passi da una sezione all'altra
-const memory: { dayId?: string; exId?: string; metric?: Metric; part?: number } = {}
+const RANGES: { value: Range; label: string }[] = [
+  { value: 'sett', label: '1 sett' },
+  { value: 'mese', label: '1 mese' },
+  { value: 'trimestre', label: '3 mesi' },
+  { value: 'max', label: 'Max' },
+]
+
+const SPAN: Record<Range, string> = {
+  sett: 'nell’ultima settimana',
+  mese: 'nell’ultimo mese',
+  trimestre: 'negli ultimi 3 mesi',
+  max: 'dall’inizio',
+}
+
+const NO_DATA: Record<View, string> = {
+  progresso: 'Registra peso o ripetizioni di almeno una serie.',
+  carico: 'Registra il peso di almeno una serie.',
+  ripetizioni: 'Registra le ripetizioni di almeno una serie.',
+}
+
+// Ricorda la scelta mentre passi da una sezione all'altra. Senza exId si vede tutto il giorno
+const memory: { dayId?: string; exId?: string; view: View; range: Range; part: number } = {
+  view: 'progresso',
+  range: 'max',
+  part: 0,
+}
 
 export function Progress({ state }: { state: AppState }) {
   const { days, sessions } = state
   const [dayId, setDayId] = useState<string | undefined>(memory.dayId ?? days[0]?.id)
   const day = days.find((d) => d.id === dayId) ?? days[0]
   const [exId, setExId] = useState(memory.exId)
-  const ex = day?.exercises.find((e) => e.id === exId) ?? day?.exercises[0]
-  const [metricChoice, setMetric] = useState<Metric | undefined>(memory.metric)
-  const metric: Metric = metricChoice ?? (ex?.bodyweight ? 'ripetizioni' : 'carico')
-  const [partChoice, setPart] = useState(memory.part ?? 0)
-  const part = ex?.parts ? partChoice : 0
+  const ex = day?.exercises.find((e) => e.id === exId)
+  const [view, setView] = useState(memory.view)
+  const [range, setRange] = useState(memory.range)
+  const [part, setPart] = useState(memory.part)
 
-  Object.assign(memory, { dayId: day?.id, exId: ex?.id, metric: metricChoice, part: partChoice })
+  Object.assign(memory, { dayId: day?.id, exId: ex?.id, view, range, part })
 
-  const points = useMemo(
-    () => (ex ? progressSeries(sessions, ex.id, metric, part) : []),
-    [sessions, ex, metric, part],
-  )
+  const openExercise = (id: string | undefined) => {
+    setExId(id)
+    // A corpo libero di solito il peso non c'e'
+    if (view === 'carico' && day?.exercises.find((e) => e.id === id)?.bodyweight)
+      setView('progresso')
+    window.scrollTo(0, 0)
+  }
 
-  const unit = UNIT[metric]
-  const current = points[points.length - 1]
-  const first = points[0]
-  const best = points.reduce((m, p) => Math.max(m, p.value), 0)
-  const delta = current && first ? current.value - first.value : 0
+  const rangeSeg = <Seg quiet label="Periodo" value={range} onChange={setRange} options={RANGES} />
 
   return (
     <main className="screen" data-color={day?.color}>
@@ -50,7 +86,7 @@ export function Progress({ state }: { state: AppState }) {
             <button
               type="button"
               className="btn btn-text"
-              onClick={() => exportDayProgressPdf(day, sessions, { metric: metricChoice })}
+              onClick={() => exportDayProgressPdf(day, sessions, { metric: view === 'progresso' ? undefined : view })}
               aria-label={`Esporta progressi di ${day.name} in PDF`}
             >
               <FileDown size={18} aria-hidden="true" />
@@ -66,13 +102,12 @@ export function Progress({ state }: { state: AppState }) {
           value={day.id}
           onChange={(v) => {
             setDayId(v)
-            setExId(undefined)
-            setMetric(undefined)
+            openExercise(undefined)
           }}
           options={days.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
         />
       )}
-      {!day || !ex ? (
+      {!day || day.exercises.length === 0 ? (
         <div className="empty">
           <h2>Nessun esercizio</h2>
           <p>Aggiungi un esercizio alla scheda per vedere i progressi.</p>
@@ -80,17 +115,15 @@ export function Progress({ state }: { state: AppState }) {
       ) : (
         <>
           <div className="select">
-            <span aria-hidden="true">{ex.name}</span>
+            <span aria-hidden="true">{ex?.name ?? 'Tutti gli esercizi'}</span>
             <ChevronDown size={20} aria-hidden="true" />
             <select
               aria-label="Esercizio"
               id="ex-select"
-              value={ex.id}
-              onChange={(e) => {
-                setExId(e.target.value)
-                setMetric(undefined)
-              }}
+              value={ex?.id ?? ''}
+              onChange={(e) => openExercise(e.target.value || undefined)}
             >
+              <option value="">Tutti gli esercizi</option>
               {day.exercises.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.name}
@@ -99,68 +132,30 @@ export function Progress({ state }: { state: AppState }) {
             </select>
           </div>
 
-          <div className="progress-summary">
-            {current ? (
-              <>
-                <div className="stat-line num">
-                  <strong className="stat-now">
-                    {fmtNum(current.value)}<small>{unit}</small>
-                  </strong>
-                  {points.length > 1 && (
-                    <span className="stat-delta">
-                      {delta === 0
-                        ? 'Stabile dall’inizio'
-                        : `${delta > 0 ? '+' : '−'}${fmtNum(Math.abs(delta))} ${unit} dall’inizio`}
-                    </span>
-                  )}
-                </div>
-                <p className="stat-sub num">Record {fmtNum(best)} {unit}</p>
-                <Chart points={points} unit={unit} metricName={metric} />
-              </>
-            ) : (
-              <section className="empty">
-                <TrendingUp size={32} aria-hidden="true" />
-                <h2>Ancora nessun dato</h2>
-                <p>
-                  {metric === 'volume'
-                    ? 'Registra peso e ripetizioni nella stessa serie.'
-                    : metric === 'carico'
-                      ? 'Registra il peso di almeno una serie.'
-                      : 'Registra le ripetizioni di almeno una serie.'}
-                </p>
-              </section>
-            )}
-          </div>
-
-          <div className="controls">
-            <Seg label="Metrica" value={metric} onChange={setMetric} options={METRICS} />
-            {ex.parts && (
-              <Seg
-                label="Parte del superset"
-                value={String(part)}
-                onChange={(v) => setPart(Number(v))}
-                options={ex.parts.map((name, i) => ({ value: String(i), label: name }))}
-              />
-            )}
-          </div>
-
-          {current && (
-            <>
-              <h2 className="section-title">Allenamenti <small>{points.length}</small></h2>
-              <div className="group">
-                {[...points].reverse().map((p) => (
-                  <div key={p.sessionId} className="row table-row">
-                    <span>
-                      {fmtDate(p.date)}
-                      {p.note && <span className="muted"> · dalle note</span>}
-                    </span>
-                    <span className="num">
-                      {fmtNum(p.value)} {unit}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
+          {ex ? (
+            <ExerciseProgress
+              ex={ex}
+              sessions={sessions}
+              view={view}
+              range={range}
+              part={ex.parts ? part : 0}
+            >
+              {rangeSeg}
+              <Seg label="Metrica" value={view} onChange={setView} options={VIEWS} />
+              {ex.parts && view !== 'progresso' && (
+                <Seg
+                  quiet
+                  label="Parte del superset"
+                  value={String(part)}
+                  onChange={(v) => setPart(Number(v))}
+                  options={ex.parts.map((name, i) => ({ value: String(i), label: name }))}
+                />
+              )}
+            </ExerciseProgress>
+          ) : (
+            <DayProgress day={day} sessions={sessions} range={range} onOpen={openExercise}>
+              {rangeSeg}
+            </DayProgress>
           )}
         </>
       )}
@@ -168,14 +163,212 @@ export function Progress({ state }: { state: AppState }) {
   )
 }
 
-// Tacche dell'asse Y su numeri tondi
-function niceScale(min: number, max: number, count = 4) {
+// Niente da mostrare: mai registrato, fuori dal periodo, oppure una volta sola
+function NoProgress({ view, lastDate, once }: { view: View; lastDate?: string; once: boolean }) {
+  const [title, text] = !lastDate
+    ? ['Ancora nessun dato', NO_DATA[view]]
+    : once
+      ? ['Serve un altro allenamento', 'Dal secondo vedi qui quanto sei migliorato.']
+      : ['Nessun allenamento nel periodo', `L’ultimo è di ${relDay(lastDate)}.`]
+  return (
+    <section className="empty">
+      <TrendingUp size={32} aria-hidden="true" />
+      <h2>{title}</h2>
+      <p>{text}</p>
+    </section>
+  )
+}
+
+// Un esercizio. children = i controlli sotto il grafico
+function ExerciseProgress({
+  ex,
+  sessions,
+  view,
+  range,
+  part,
+  children,
+}: {
+  ex: Exercise
+  sessions: Session[]
+  view: View
+  range: Range
+  part: number
+  children: ReactNode
+}) {
+  const from = rangeStart(range)
+  const strength = useMemo(() => strengthSeries(ex, sessions), [ex, sessions])
+  const all = useMemo<Point[]>(
+    () => (view === 'progresso' ? strengthPoints(strength) : progressSeries(sessions, ex.id, view, part)),
+    [strength, sessions, ex, view, part],
+  )
+  const points = useMemo(
+    () => (view === 'progresso' ? strengthPoints(inRange(strength, from)) : inRange(all, from)),
+    [strength, all, view, from],
+  )
+
+  const pct = view === 'progresso'
+  const unit = pct ? '' : UNIT[view]
+  const fmt = pct ? fmtPct : (v: number) => `${fmtNum(v)} ${unit}`
+  const current = points[points.length - 1]
+  const delta = current ? current.value - points[0].value : 0
+  const best = all.reduce((m, p) => Math.max(m, p.value), 0)
+  const setsOf = new Map(strength.map((p) => [p.sessionId, p.sets]))
+  // Il progresso e' un confronto: con un allenamento solo non c'e' ancora
+  const once = pct && points.length === 1
+
+  return (
+    <>
+      <div className="progress-summary">
+        {current && !once ? (
+          <>
+            <div className="stat-line num">
+              <strong className="stat-now">
+                {pct ? fmtPct(current.value) : <>{fmtNum(current.value)}<small>{unit}</small></>}
+              </strong>
+              {points.length > 1 && (
+                <span className="stat-delta">
+                  {pct
+                    ? cap(SPAN[range])
+                    : delta === 0
+                      ? `Stabile ${SPAN[range]}`
+                      : `${delta > 0 ? '+' : '−'}${fmtNum(Math.abs(delta))} ${unit} ${SPAN[range]}`}
+                </span>
+              )}
+            </div>
+            <p className="stat-sub num">
+              {pct
+                ? `Ultima volta ${fmtSet(topSet(ex, strength[strength.length - 1].sets))}`
+                : `Record ${fmt(best)}`}
+            </p>
+            <Chart points={points} fmt={fmt} name={VIEWS.find((v) => v.value === view)!.label} signed={pct} />
+          </>
+        ) : (
+          <NoProgress view={view} lastDate={all[all.length - 1]?.date} once={once} />
+        )}
+      </div>
+
+      <div className="controls">{children}</div>
+
+      {current && (
+        <>
+          <h2 className="section-title">Allenamenti <small>{points.length}</small></h2>
+          <div className="group">
+            {[...points].reverse().map((p) => (
+              <div key={p.sessionId} className="row table-row">
+                <span>
+                  {fmtDate(p.date)}
+                  {p.note && <span className="muted"> · dalle note</span>}
+                  {pct && <span className="row-sub num">{fmtSets(setsOf.get(p.sessionId)!)}</span>}
+                </span>
+                {!once && <span className="num">{fmt(p.value)}</span>}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+// Tutto il giorno: la media degli esercizi, poi ognuno con il suo andamento
+function DayProgress({
+  day,
+  sessions,
+  range,
+  onOpen,
+  children,
+}: {
+  day: Day
+  sessions: Session[]
+  range: Range
+  onOpen: (exId: string) => void
+  children: ReactNode
+}) {
+  const from = rangeStart(range)
+  const { points, exercises, lastDate } = useMemo(
+    () => dayProgress(day, sessions, from),
+    [day, sessions, from],
+  )
+  const current = points[points.length - 1]
+  const compared = exercises.filter((t) => t.change != null)
+  const up = compared.filter((t) => t.change! > 0).length
+
+  return (
+    <>
+      <div className="progress-summary">
+        {current ? (
+          <>
+            <div className="stat-line num">
+              <strong className="stat-now">{fmtPct(current.value)}</strong>
+              <span className="stat-delta">Media {SPAN[range]}</span>
+            </div>
+            <p className="stat-sub num">
+              {up === 0
+                ? 'Nessun esercizio in crescita'
+                : `${up} ${up === 1 ? 'esercizio' : 'esercizi'} su ${compared.length} in crescita`}
+            </p>
+            <Chart points={points} fmt={fmtPct} name={`Progresso ${day.name}`} signed />
+          </>
+        ) : (
+          <NoProgress
+            view="progresso"
+            lastDate={lastDate}
+            once={exercises.some((t) => t.points.length > 0)}
+          />
+        )}
+      </div>
+
+      <div className="controls">{children}</div>
+
+      <h2 className="section-title">Esercizi <small>{exercises.length}</small></h2>
+      <div className="group">
+        {exercises.map((t) => (
+          <button key={t.ex.id} type="button" className="row" onClick={() => onOpen(t.ex.id)}>
+            <span className="row-main">
+              <span className="row-title">{t.ex.name}</span>
+              <span className="row-sub num">{t.top ? fmtSet(t.top) : 'Nessun dato'}</span>
+            </span>
+            {t.change != null && (
+              <>
+                <Spark line={t.points.map((p) => p.value)} />
+                <span className={`trend num${t.change === 0 ? ' is-flat' : ''}`}>{fmtPct(t.change)}</span>
+              </>
+            )}
+            <ChevronRight className="row-end" size={20} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+// La linea in miniatura accanto all'esercizio: solo la forma, i valori sono scritti a fianco
+function Spark({ line }: { line: number[] }) {
+  const W = 52
+  const H = 24
+  const lo = Math.min(...line)
+  const span = Math.max(...line) - lo
+  const x = (i: number) => 4 + ((W - 8) * i) / (line.length - 1)
+  const y = (v: number) => (span ? H - 4 - ((v - lo) / span) * (H - 8) : H / 2)
+  const last = line.length - 1
+  return (
+    <svg className="spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      <polyline points={line.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} />
+      <circle cx={x(last)} cy={y(line[last])} r={3} />
+    </svg>
+  )
+}
+
+// Tacche dell'asse Y su numeri tondi. I pesi non scendono sotto zero, le variazioni si'
+function niceScale(min: number, max: number, signed: boolean, count = 4) {
   if (min === max) {
     min -= Math.max(1, Math.abs(min) * 0.1)
     max += Math.max(1, Math.abs(max) * 0.1)
   }
   const pad = (max - min) * 0.15
-  const lo0 = Math.max(0, min - pad)
+  const lo0 = signed ? min - pad : Math.max(0, min - pad)
   const hi0 = max + pad
   // Il passo tondo piu' piccolo che sta in "count" intervalli
   const mag = 10 ** Math.floor(Math.log10((hi0 - lo0) / count))
@@ -190,7 +383,18 @@ function niceScale(min: number, max: number, count = 4) {
   return { lo, hi, ticks }
 }
 
-function Chart({ points, unit, metricName }: { points: Point[]; unit: string; metricName: Metric }) {
+function Chart({
+  points,
+  fmt,
+  name,
+  signed = false,
+}: {
+  points: Point[]
+  fmt: (v: number) => string
+  name: string
+  // Variazioni in %, anche negative
+  signed?: boolean
+}) {
   const boxRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(340)
   const [active, setActive] = useState<number | null>(null)
@@ -223,7 +427,7 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
       : pad.l + (byIndex ? (iw * i) / (points.length - 1) : (iw * (times[i] - t0)) / (t1 - t0))
 
   const values = points.map((p) => p.value)
-  const { lo, hi, ticks } = niceScale(Math.min(...values), Math.max(...values))
+  const { lo, hi, ticks } = niceScale(Math.min(...values), Math.max(...values), signed)
   const yAt = (v: number) => pad.t + ih - ((v - lo) / (hi - lo)) * ih
 
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${xAt(i).toFixed(1)},${yAt(p.value).toFixed(1)}`).join('')
@@ -250,10 +454,9 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
   const a = active != null ? points[active] : null
   const first = points[0]
   const lastP = points[last]
-  const metric = METRICS.find((m) => m.value === metricName)!.label
   const label = points.length === 1
-    ? `${metric}, ${fmtNum(first.value)} ${unit}, 1 allenamento`
-    : `${metric}, da ${fmtNum(first.value)} a ${fmtNum(lastP.value)} ${unit}, ${points.length} allenamenti. Usa le frecce per leggere i valori.`
+    ? `${name}, ${fmt(first.value)}, 1 allenamento`
+    : `${name}, da ${fmt(first.value)} a ${fmt(lastP.value)}, ${points.length} allenamenti. Usa le frecce per leggere i valori.`
 
   return (
     <div
@@ -277,7 +480,7 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
         <g className="axis">
           {ticks.map((t) => (
             <text key={t} x={pad.l - 8} y={yAt(t) + 4} textAnchor="end">
-              {fmtNum(t)}
+              {signed ? fmt(t) : fmtNum(t)}
             </text>
           ))}
           <text x={xAt(0)} y={H - 6} textAnchor={last === 0 ? 'middle' : 'start'}>
@@ -304,7 +507,7 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
         ))}
       </svg>
       <span className="sr-only" role="status">
-        {a && `${fmtDate(a.date)}, ${fmtNum(a.value)} ${unit}${a.note ? ', dalle note' : ''}`}
+        {a && `${fmtDate(a.date)}, ${fmt(a.value)}${a.note ? ', dalle note' : ''}`}
       </span>
       {a && active != null && (
         <div
@@ -312,9 +515,7 @@ function Chart({ points, unit, metricName }: { points: Point[]; unit: string; me
           aria-hidden="true"
           style={{ left: Math.min(Math.max(xAt(active), 70), width - 70) }}
         >
-          <strong>
-            {fmtNum(a.value)} {unit}
-          </strong>
+          <strong>{fmt(a.value)}</strong>
           <span>
             {fmtDate(a.date)}
             {a.note ? ' · dalle note' : ''}

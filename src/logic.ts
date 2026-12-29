@@ -302,7 +302,7 @@ export function lastDone(sessions: Session[], dayId: string): Session | undefine
   return byDateDesc(sessions).find((s) => s.dayId === dayId && s.source !== 'note')
 }
 
-export type Metric = 'carico' | 'volume' | 'ripetizioni'
+export type Metric = 'carico' | 'ripetizioni'
 export type Point = { date: string; value: number; sessionId: string; note: boolean }
 
 export function progressSeries(
@@ -319,9 +319,6 @@ export function progressSeries(
     let value: number | null = null
     if (metric === 'carico') {
       for (const en of entries) if (en.w != null && (value == null || en.w > value)) value = en.w
-    } else if (metric === 'volume') {
-      const v = entries.reduce((sum, en) => sum + (en.w ?? 0) * (en.r ?? 0), 0)
-      value = v > 0 ? v : null
     } else {
       const r = entries.reduce((sum, en) => sum + (en.r ?? 0), 0)
       value = r > 0 ? r : null
@@ -330,6 +327,161 @@ export function progressSeries(
       points.push({ date: s.date, value, sessionId: s.id, note: s.source === 'note' })
   }
   return points
+}
+
+// ---------- periodo ----------
+
+export type Range = 'sett' | 'mese' | 'trimestre' | 'max'
+const RANGE_DAYS: Record<Exclude<Range, 'max'>, number> = { sett: 7, mese: 30, trimestre: 90 }
+
+// Da quando parte il periodo; null = dall'inizio
+export function rangeStart(range: Range, now = new Date()): string | null {
+  if (range === 'max') return null
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - RANGE_DAYS[range]).toISOString()
+}
+
+// Gli allenamenti del periodo, piu' l'ultimo prima: e' il punto di confronto. Senza, in una
+// settimana con un solo allenamento non ci sarebbe niente da confrontare
+export function inRange<T extends { date: string }>(points: T[], from: string | null): T[] {
+  if (from == null) return points
+  const i = points.findIndex((p) => p.date >= from)
+  return i === -1 ? [] : points.slice(Math.max(0, i - 1))
+}
+
+// ---------- progresso: peso e ripetizioni insieme ----------
+
+// A corpo libero il carico e' il corpo piu' la zavorra. Il peso vero non lo chiediamo: ne basta
+// uno plausibile, serve solo a confrontare la stessa persona con se stessa
+const BODY_KG = 75
+
+// Quanto vale una serie: piu' peso o piu' ripetizioni la fanno salire (formula di Epley, la stessa
+// che stima il massimale). null = quella parte non e' stata scritta
+function effort(ex: Exercise, en: Entry) {
+  const load = ex.bodyweight ? BODY_KG + (en.w ?? 0) : en.w || null
+  return { load, reps: en.r ? 1 + en.r / 30 : null }
+}
+
+// level e' un logaritmo: la differenza tra due level e' la variazione tra quei due allenamenti
+export type StrengthPoint = {
+  date: string
+  sessionId: string
+  note: boolean
+  level: number
+  sets: Entry[][]
+}
+
+// Ogni serie si confronta con la stessa serie delle altre volte, cosi' una ripetizione in piu' si
+// vede anche se non e' nella serie migliore. Contano le serie previste dalla scheda: una in piu'
+// o una saltata non cambia il risultato. Peso e ripetizioni partono dalla prima volta in cui sono
+// scritti: le note dell'iPhone hanno solo i pesi
+export function strengthSeries(ex: Exercise, sessions: Session[]): StrengthPoint[] {
+  const slots = new Map<string, { first: number; last: number }>()
+  const sums: Omit<StrengthPoint, 'level'>[] = []
+  const totals: number[] = []
+  const seen = new Set<string>()
+
+  for (const s of byDateAsc(sessions)) {
+    const log = s.exercises.find((e) => e.exId === ex.id)
+    if (!log) continue
+    let hit = false
+    log.sets.slice(0, Math.max(1, ex.sets)).forEach((row, i) =>
+      row.slice(0, partCount(ex)).forEach((en, p) => {
+        if (!en.w && !en.r) return
+        hit = true
+        seen.add(`${i}-${p}`)
+        for (const [kind, v] of Object.entries(effort(ex, en))) {
+          if (v == null) continue
+          const key = `${i}-${p}-${kind}`
+          const slot = slots.get(key)
+          if (slot) slot.last = Math.log(v)
+          else slots.set(key, { first: Math.log(v), last: Math.log(v) })
+        }
+      }),
+    )
+    if (!hit) continue
+    let total = 0
+    for (const slot of slots.values()) total += slot.last - slot.first
+    totals.push(total)
+    sums.push({ date: s.date, sessionId: s.id, note: s.source === 'note', sets: log.sets })
+  }
+  return sums.map((pt, i) => ({ ...pt, level: totals[i] / seen.size }))
+}
+
+const round1 = (v: number) => Math.round(v * 10) / 10 || 0
+const mean = (list: number[]) => list.reduce((sum, v) => sum + v, 0) / list.length
+const pctBetween = (from: number, to: number) => (Math.exp(to - from) - 1) * 100
+
+// Il progresso di un esercizio in %, rispetto al primo punto
+export const strengthPoints = (points: StrengthPoint[]): Point[] =>
+  points.map(({ date, sessionId, note, level }) => ({
+    date,
+    sessionId,
+    note,
+    value: round1(pctBetween(points[0].level, level)),
+  }))
+
+// La serie migliore di un allenamento, per riassumerlo in una riga
+export function topSet(ex: Exercise, sets: Entry[][]): Entry[] {
+  const score = (row: Entry[]) =>
+    row.reduce((sum, en) => {
+      const { load, reps } = effort(ex, en)
+      return sum + (load ?? 1) * (reps ?? 1)
+    }, 0)
+  return sets.reduce((best, row) => (score(row) > score(best) ? row : best))
+}
+
+export type ExerciseTrend = {
+  ex: Exercise
+  // La serie migliore dell'ultima volta, anche se e' prima del periodo. null = mai fatto
+  top: Entry[] | null
+  points: Point[]
+  // null = nel periodo non c'e' un confronto
+  change: number | null
+}
+
+// Il giorno intero: la media dei progressi dei suoi esercizi. In percentuale ogni esercizio conta
+// uguale, altrimenti la pressa coprirebbe tutto il resto. Un esercizio saltato mantiene l'ultimo
+// valore e uno aggiunto dopo parte da 0: nessuno dei due fa scendere la linea
+export function dayProgress(
+  day: Day,
+  sessions: Session[],
+  from: string | null,
+): { points: Point[]; exercises: ExerciseTrend[]; lastDate?: string } {
+  const ordered = byDateAsc(sessions)
+  const tracked: Map<string, number>[] = []
+  let lastDate: string | undefined
+
+  const exercises = day.exercises.map((ex): ExerciseTrend => {
+    const all = strengthSeries(ex, ordered)
+    const last = all[all.length - 1]
+    if (last && (!lastDate || last.date > lastDate)) lastDate = last.date
+    const win = inRange(all, from)
+    const points = strengthPoints(win)
+    if (win.length > 1)
+      tracked.push(new Map(win.map((p) => [p.sessionId, pctBetween(win[0].level, p.level)])))
+    return {
+      ex,
+      top: last ? topSet(ex, last.sets) : null,
+      points,
+      change: points.length > 1 ? points[points.length - 1].value : null,
+    }
+  })
+
+  const now = tracked.map(() => 0)
+  const points: Point[] = []
+  for (const s of ordered) {
+    let hit = false
+    tracked.forEach((values, i) => {
+      const v = values.get(s.id)
+      if (v == null) return
+      now[i] = v
+      hit = true
+    })
+    if (hit)
+      points.push({ date: s.date, value: round1(mean(now)), sessionId: s.id, note: s.source === 'note' })
+  }
+  // Prima del periodo gli esercizi possono avere punti di confronto in date diverse: resta l'ultima
+  return { points: inRange(points, from), exercises, lastDate }
 }
 
 // Controlla un backup importato prima di sostituire i dati

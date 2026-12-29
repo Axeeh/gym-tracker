@@ -78,6 +78,18 @@ Workout), `lucide-react` icons, Vitest for the logic. npm, not pnpm.
   only real values: an empty rep target is a lighter placeholder in the block.
 - "Togli serie" (`dropSet` in `logic.ts`) removes the last unticked set, so a logged set is
   never lost; only when all are ticked does it remove the last one. At least one set stays.
+- **Progressi** opens on the whole day ("Tutti gli esercizi", first entry of the select; no `exId`): average %
+  progress plus one row per exercise, tap opens its detail; tapping the day goes back.
+  - "Progresso" (`strengthSeries` in `logic.ts`) counts weight and reps together (Epley), each set against
+    the same set of the other workouts, so one more rep at the same weight is an improvement. Only the sets
+    planned in the exercise count; bodyweight uses a fixed 75 kg plus ballast; weight and reps each start from the
+    first time they were logged (the notes have no reps).
+  - `dayProgress`: every exercise weighs the same, a skipped one keeps its last value, one added later
+    starts at 0, one done only once is left out. Never sum kg across exercises there: a skipped leg press
+    would look like a loss.
+  - Never stack two grey `Seg` bars under the chart: period and superset part are `quiet` (no bar).
+  - Period (`inRange`): the comparison is the last workout **before** the period, otherwise "1 sett" would
+    almost always hold a single workout. The PDF export ignores the period.
 - Day colors: `[data-color]` tokens in `styles.css`, validated with the dataviz palette
   script (dark L 0.67, light L 0.62). Chart marks use `--day`; text never uses it.
 - **Look.** Lists sit on the ground with thin dividers, no cards (only exception: the days in Scheda, solid

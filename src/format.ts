@@ -5,6 +5,9 @@ export const fmtNum = (n: number) => n.toLocaleString('it-IT', { maximumFraction
 
 export const fmtKg = (n: number) => `${fmtNum(n)} kg`
 
+// Variazione con il segno: "+6,3%", "−2%", "0%"
+export const fmtPct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtNum(Math.abs(n))}%`
+
 // "1 esercizio", "3 esercizi"
 export const nEx = (n: number) => (n === 1 ? '1 esercizio' : `${n} esercizi`)
 

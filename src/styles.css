@@ -598,6 +598,24 @@ a.row:active {
   outline-color: var(--bg);
 }
 
+.seg.is-quiet {
+  padding: 0;
+  background: none;
+}
+
+.seg.is-quiet button {
+  font-size: var(--t-sm);
+}
+
+.seg.is-quiet button[aria-pressed='true'] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.seg.is-quiet button[aria-pressed='true']:focus-visible {
+  outline-color: var(--focus);
+}
+
 .seg .dot {
   width: 9px;
   height: 9px;
@@ -1062,11 +1080,16 @@ a.row:active {
   gap: 10px;
 }
 
+/* Il periodo sta con il grafico, la metrica e' un'altra scelta */
+.controls .is-quiet + .seg {
+  margin-top: 14px;
+}
+
 .controls .seg button {
   padding-inline: 6px;
 }
 
-.controls .seg + .seg button {
+.controls .seg:nth-child(3) button {
   flex: 1;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -1191,6 +1214,34 @@ a.row:active {
   color: var(--ink-2);
 }
 
+.spark {
+  flex: none;
+}
+
+.spark polyline {
+  fill: none;
+  stroke: var(--day);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.spark circle {
+  fill: var(--day);
+}
+
+.trend {
+  flex: none;
+  /* Larghezza di "+22,2%": le linee restano incolonnate */
+  min-width: 4.3rem;
+  text-align: right;
+  font-weight: 600;
+}
+
+.trend.is-flat {
+  color: var(--ink-2);
+}
+
 .table-row {
   display: flex;
   justify-content: space-between;
@@ -1199,7 +1250,7 @@ a.row:active {
   align-items: center;
 }
 
-.table-row .num {
+.table-row > .num {
   font-weight: 600;
   white-space: nowrap;
 }

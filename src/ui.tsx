@@ -161,11 +161,14 @@ export function Seg<T extends string>({
   value,
   onChange,
   label,
+  quiet,
 }: {
   options: { value: T; label: ReactNode; color?: ColorKey }[]
   value: T
   onChange: (v: T) => void
   label: string
+  // Senza la barra grigia: per una scelta secondaria vicino a un'altra barra
+  quiet?: boolean
 }) {
   const bar = useRef<HTMLDivElement>(null)
 
@@ -177,7 +180,7 @@ export function Seg<T extends string>({
   }, [value, options.length])
 
   return (
-    <div ref={bar} className="seg" role="group" aria-label={label}>
+    <div ref={bar} className={`seg${quiet ? ' is-quiet' : ''}`} role="group" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}

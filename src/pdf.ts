@@ -862,10 +862,9 @@ export function buildWorkoutPdf(
 // Costruzione del PDF dei progressi di un giorno della scheda (2 colonne + grafici)
 // ============================================================================
 
-const METRIC_UNIT: Record<Metric, string> = { carico: 'kg', volume: 'kg', ripetizioni: 'rip' }
+const METRIC_UNIT: Record<Metric, string> = { carico: 'kg', ripetizioni: 'rip' }
 const METRIC_LABEL: Record<Metric, string> = {
   carico: 'Peso max',
-  volume: 'Kg totali',
   ripetizioni: 'Ripetizioni',
 }
 
