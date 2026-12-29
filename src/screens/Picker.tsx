@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Check, Plus, Search, X } from 'lucide-react'
-import { CATALOG, GROUPS, suggestedGroups, type CatalogItem, type Group } from '../catalog'
+import { CATALOG, GROUPS, searchCatalog, suggestedGroups, type CatalogItem, type Group } from '../catalog'
 import { guessIcon } from '../icons'
 import { Pictogram } from '../ui'
 
@@ -58,9 +58,9 @@ export function ExercisePicker({
   }
 
   const sections = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = query.trim()
     if (q) {
-      const hits = CATALOG.filter((c) => c.name.toLowerCase().includes(q))
+      const hits = searchCatalog(q)
       return [{ title: hits.length ? 'Risultati' : '', items: hits }]
     }
     const groups: Group[] =

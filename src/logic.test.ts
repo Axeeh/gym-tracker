@@ -415,18 +415,34 @@ describe('icone', () => {
     expect(iconFor({ name: 'Chest press', icon: 'squat' })).toBe('squat')
     expect(iconFor({ name: 'Chest press', icon: 'inesistente' })).toBe('chest-press')
     expect(guessIcon('Esercizio misterioso')).toBe('manubrio')
+    expect(guessIcon('Calf raise in piedi')).toBe('polpacci')
+    expect(guessIcon('Rematore su panca inclinata')).toBe('rematore')
+    expect(guessIcon('Sit-up su panca')).toBe('crunch')
+    expect(guessIcon('Step-up con manubri')).toBe('affondo')
+    expect(guessIcon('Australian pull-up')).toBe('trazioni')
+    expect(guessIcon('Iperestensioni lombari')).toBe('stacco')
+    expect(guessIcon('Abductor machine')).toBe('leg-extension')
   })
 })
 
 describe('catalogo', () => {
-  it('ogni esercizio ha un id unico e un icona esistente', async () => {
-    const { CATALOG } = await import('./catalog')
+  it('ogni esercizio ha id e nome unici, gruppo valido e un icona esistente', async () => {
+    const { CATALOG, GROUPS } = await import('./catalog')
     const { ICONS } = await import('./icons')
+    const groupKeys = new Set(GROUPS.map((g) => g.key))
     expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length)
+    expect(new Set(CATALOG.map((c) => c.name.toLowerCase())).size).toBe(CATALOG.length)
     expect(CATALOG.filter((c) => !(c.icon in ICONS))).toEqual([])
+    expect(CATALOG.filter((c) => !groupKeys.has(c.group))).toEqual([])
+    // Nessun id finisce come il suffisso generato per i doppioni (-[a-z0-9]{12,})
+    expect(CATALOG.filter((c) => /-[a-z0-9]{12,}$/.test(c.id))).toEqual([])
+    expect(CATALOG.every((c) => c.sets >= 1 && c.rest >= 0 && c.step >= 0 && (c.target === null || c.target > 0))).toBe(true)
+    for (const g of GROUPS) {
+      expect(CATALOG.filter((c) => c.group === g.key).length).toBeGreaterThanOrEqual(10)
+    }
   })
 
-  it('lo stesso esercizio due volte ha due id diversi', async () => {
+  it('lo stesso esercizio due volte ha due id diversi e non copia i sinonimi', async () => {
     const { catalogById, fromCatalog } = await import('./catalog')
     const used = new Set<string>()
     const a = fromCatalog(catalogById('squat')!, used)
@@ -434,13 +450,35 @@ describe('catalogo', () => {
     expect(a.id).toBe('squat')
     expect(b.id).not.toBe('squat')
     expect(b.id.startsWith('squat-')).toBe(true)
+    expect('aliases' in a).toBe(false)
   })
 
-  it('consiglia i muscoli giusti per Push, Pull e Legs', async () => {
+  it('cerca per nome, parole separate, composti, sinonimi e muscolo', async () => {
+    const { searchCatalog } = await import('./catalog')
+    const ids = (q: string) => searchCatalog(q).map((c) => c.id)
+
+    expect(ids('squat')[0]).toBe('squat')
+    expect(ids('panca manubri')).toContain('panca-piana-manubri')
+    expect(ids('pushdown')).toContain('push-down')
+    expect(ids('pushdown')).not.toContain('pulldown-braccia-tese')
+    expect(ids('polpacci')).toEqual(expect.arrayContaining(['polpacci', 'polpacci-seduto', 'polpacci-pressa']))
+    expect(ids('squat bulgaro')).toContain('bulgarian-squat')
+    expect(ids('rdl')).toEqual(expect.arrayContaining(['stacco-rumeno', 'stacco-rumeno-manubri']))
+    expect(ids('multipower')).toEqual(
+      expect.arrayContaining(['panca-piana-multipower', 'panca-inclinata-multipower', 'lento-multipower', 'squat-multipower']),
+    )
+    expect(ids("dall'alto")).toContain('croci-cavi-alti')
+    expect(ids('addome')).toContain('ab-wheel')
+    expect(ids('ez')).toEqual(expect.arrayContaining(['curl-bilanciere-ez', 'french-press-bilanciere']))
+  })
+
+  it('consiglia i muscoli giusti per Push, Pull, Legs e altri nomi', async () => {
     const { suggestedGroups } = await import('./catalog')
     expect(suggestedGroups('Push')).toContain('petto')
     expect(suggestedGroups('Pull')).toContain('schiena')
     expect(suggestedGroups('Legs')).toContain('gambe')
+    expect(suggestedGroups('Glutei')).toContain('gambe')
+    expect(suggestedGroups('Core')).toEqual(['addome'])
     expect(suggestedGroups('Giorno A')).toEqual([])
   })
 })
