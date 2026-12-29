@@ -1,6 +1,6 @@
 # Roadmap
 
-Idee e possibili evoluzioni di **Scheda**, da valutare prima di passare allo sviluppo.
+Idee e possibili evoluzioni di **Rep**, da valutare prima di passare allo sviluppo.
 
 ## Idee da valutare
 

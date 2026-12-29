@@ -13,7 +13,7 @@ export function Welcome() {
   return (
     <main className="screen welcome">
       <header className="head">
-        <h1>Scheda</h1>
+        <h1>Rep</h1>
         <p>I dati restano su questo telefono</p>
       </header>
 
@@ -22,7 +22,7 @@ export function Welcome() {
           <p>
             <strong>I dati di Safari non passano all’app.</strong> Tocca <Share size={17} aria-label="Condividi" />{' '}
             e poi «Aggiungi alla schermata Home» <SquarePlus size={17} aria-hidden="true" />.
-            Apri Scheda dall’icona prima di iniziare.
+            Apri Rep dall’icona prima di iniziare.
           </p>
         </div>
       )}
@@ -30,7 +30,7 @@ export function Welcome() {
         <div className="install">
           <p>
             Nel menu del browser scegli <strong>«Installa app»</strong> o «Aggiungi a schermata Home».
-            Apri Scheda dall’icona prima di iniziare.
+            Apri Rep dall’icona prima di iniziare.
           </p>
         </div>
       )}
@@ -66,7 +66,7 @@ export function Welcome() {
         onChange={async (e) => {
           const next = await readBackup(e.target.files?.[0])
           e.target.value = ''
-          if (!next) return toast('Questo file non è un backup di Scheda')
+          if (!next) return toast('Questo file non è un backup di Rep')
           replaceState(next)
           toast('Backup ripristinato')
         }}

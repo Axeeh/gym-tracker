@@ -1,6 +1,6 @@
 {
-  "name": "Scheda",
-  "short_name": "Scheda",
+  "name": "Rep",
+  "short_name": "Rep",
   "description": "La tua scheda di palestra: pesi, ripetizioni e progressi.",
   "lang": "it",
   "start_url": "./",

@@ -365,7 +365,7 @@ class PdfCanvas {
     objects[1] = `<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageObjIds.length} >>`
 
     const infoId = objects.length + 1
-    objects.push(`<< /Title ${pdfUtf16Hex(title)} /Creator (Scheda) /Producer (Scheda) >>`)
+    objects.push(`<< /Title ${pdfUtf16Hex(title)} /Creator (Rep) /Producer (Rep) >>`)
 
     let out = '%PDF-1.4\n'
     const offsets: number[] = [0]
@@ -673,7 +673,7 @@ export function buildWorkoutPdf(
 
   // Intestazione compatta: titolo a sinistra, data e ora a destra
   const kicker =
-    session.source === 'note' ? 'SCHEDA · PUNTO DI PARTENZA' : 'SCHEDA · ALLENAMENTO'
+    session.source === 'note' ? 'REP · PUNTO DI PARTENZA' : 'REP · ALLENAMENTO'
   pdf.text(kicker, MARGIN_X, y, { size: 7.5, bold: true, color: palette.accent })
 
   const fullDate = fmtFullDate(session.date)
@@ -842,7 +842,7 @@ export function buildWorkoutPdf(
 
   // Pie' di pagina su tutte le pagine
   const totalPages = pdf.pageCount
-  const footerLeft = `Scheda · ${session.dayName} · ${fmtShortDate(session.date)}`
+  const footerLeft = `Rep · ${session.dayName} · ${fmtShortDate(session.date)}`
   for (let p = 0; p < totalPages; p++) {
     pdf.onPage(p, () => {
       pdf.line(MARGIN_X, FOOTER_Y - 10, PAGE_W - MARGIN_X, FOOTER_Y - 10, LINE, 0.55)
@@ -855,7 +855,7 @@ export function buildWorkoutPdf(
     })
   }
 
-  return pdf.build(`${session.dayName} — Scheda`)
+  return pdf.build(`${session.dayName} — Rep`)
 }
 
 // ============================================================================
@@ -1152,8 +1152,8 @@ export function buildDayProgressPdf(
 
   // Intestazione
   const kicker = options?.metric
-    ? `SCHEDA · PROGRESSI · ${METRIC_LABEL[options.metric].toUpperCase()}`
-    : 'SCHEDA · PROGRESSI'
+    ? `REP · PROGRESSI · ${METRIC_LABEL[options.metric].toUpperCase()}`
+    : 'REP · PROGRESSI'
   pdf.text(kicker, MARGIN_X, y, { size: 7.5, bold: true, color: palette.accent })
 
   const rightTop = `Aggiornato al ${fmtShortDateYear(now)}`
@@ -1224,7 +1224,7 @@ export function buildDayProgressPdf(
 
   // Pie' di pagina su tutte le pagine
   const totalPages = pdf.pageCount
-  const footerLeft = `Scheda · Progressi ${day.name} · ${fmtShortDate(now.toISOString())}`
+  const footerLeft = `Rep · Progressi ${day.name} · ${fmtShortDate(now.toISOString())}`
   for (let p = 0; p < totalPages; p++) {
     pdf.onPage(p, () => {
       pdf.line(MARGIN_X, FOOTER_Y - 10, PAGE_W - MARGIN_X, FOOTER_Y - 10, LINE, 0.55)
@@ -1237,7 +1237,7 @@ export function buildDayProgressPdf(
     })
   }
 
-  return pdf.build(`Progressi ${day.name} — Scheda`)
+  return pdf.build(`Progressi ${day.name} — Rep`)
 }
 
 // ============================================================================
@@ -1268,7 +1268,7 @@ export async function exportSessionPdf(session: Session, options?: WorkoutPdfOpt
   await deliverPdf(
     buildWorkoutPdf(session, options),
     workoutPdfFilename(session),
-    `${session.dayName} — Scheda`,
+    `${session.dayName} — Rep`,
   )
 }
 
@@ -1280,6 +1280,6 @@ export async function exportDayProgressPdf(
   await deliverPdf(
     buildDayProgressPdf(day, sessions, options),
     dayProgressPdfFilename(day, options?.now),
-    `Progressi ${day.name} — Scheda`,
+    `Progressi ${day.name} — Rep`,
   )
 }

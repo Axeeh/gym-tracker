@@ -6,11 +6,11 @@ import { toast } from './flash'
 // Esporta tutti i dati in un file JSON: condivisione su iPhone, download altrove
 export async function exportBackup() {
   const data = JSON.stringify(getState(), null, 2)
-  const name = `scheda-backup-${new Date().toISOString().slice(0, 10)}.json`
+  const name = `rep-backup-${new Date().toISOString().slice(0, 10)}.json`
   const file = new File([data], name, { type: 'application/json' })
   try {
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Backup Scheda' })
+      await navigator.share({ files: [file], title: 'Backup Rep' })
       markBackup()
       toast('Backup pronto')
       return
@@ -28,7 +28,7 @@ export async function exportBackup() {
   toast('Backup scaricato')
 }
 
-// Legge un file di backup; null se non e' un backup di Scheda
+// Legge un file di backup; null se non e' un backup di Rep
 export async function readBackup(file: File | undefined): Promise<AppState | null> {
   if (!file) return null
   try {

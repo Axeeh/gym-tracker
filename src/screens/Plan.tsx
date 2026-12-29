@@ -53,7 +53,7 @@ export function Plan({ state }: { state: AppState }) {
     if (!file) return
     const backup = await readBackup(file)
     if (backup) setNext(backup)
-    else toast('Questo file non è un backup di Scheda')
+    else toast('Questo file non è un backup di Rep')
   }
 
   const copyText = async () => {

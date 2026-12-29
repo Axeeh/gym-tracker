@@ -1,4 +1,4 @@
-# Scheda
+# Rep
 
 Il diario della palestra, pensato per il telefono. Apri il giorno, trovi gli esercizi già
 compilati con i pesi dell'ultima volta, correggi quello che cambia e spunti la serie.

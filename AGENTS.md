@@ -1,4 +1,4 @@
-# Scheda (gym tracker)
+# Rep (gym tracker)
 
 ## Scope
 
