@@ -21,7 +21,7 @@ import {
   staleSessions,
   syncDraft,
 } from './logic'
-import { fmtNum, fmtSets, nDays, nEx, parseNum, planAsText, relDay } from './format'
+import { fmtNum, fmtSets, nDays, nEx, parseNum, planAsText, relDay, sanitizeNum } from './format'
 import {
   buildDayProgressPdf,
   buildWorkoutPdf,
@@ -247,6 +247,20 @@ describe('set editing', () => {
     let sets = applyEntry(makeSets([40, 40, 40]), 0, 0, 'w', 4)
     sets = applyEntry(sets, 0, 0, 'w', 42.5)
     expect(weightsOf(sets)).toEqual([42.5, 42.5, 42.5])
+  })
+
+  it('does not wipe unticked weights when typing an accidental second decimal separator', () => {
+    for (const sequence of [
+      ['60.', '60.5', '60.5.'],
+      ['60,', '60,5', '60,5,'],
+      ['60.5', '60.5,'],
+    ]) {
+      let sets = makeSets([60, 60, 60])
+      for (const raw of sequence) {
+        sets = applyEntry(sets, 0, 0, 'w', parseNum(sanitizeNum(raw, true)))
+      }
+      expect(weightsOf(sets)).toEqual([60.5, 60.5, 60.5])
+    }
   })
 
   it('never modifies completed sets, earlier sets, or following reps', () => {
@@ -477,8 +491,74 @@ describe('formatting, localization, and backup validation', () => {
   it('parses numbers with comma or dot decimals', () => {
     expect(parseNum('47,5')).toBe(47.5)
     expect(parseNum('47.5')).toBe(47.5)
+    expect(parseNum('60.')).toBe(60)
+    expect(parseNum(',5')).toBe(0.5)
     expect(parseNum('')).toBeNull()
     expect(parseNum('abc')).toBeNull()
+  })
+
+  it('sanitizes decimal numeric input keeping at most one separator', () => {
+    // Single decimal separator
+    expect(sanitizeNum('47.5', true)).toBe('47.5')
+    expect(sanitizeNum('47,5', true)).toBe('47,5')
+    expect(sanitizeNum('60', true)).toBe('60')
+    expect(parseNum(sanitizeNum('47,5', true))).toBe(47.5)
+    expect(parseNum(sanitizeNum('47.5', true))).toBe(47.5)
+
+    // Multiple separators of the same kind
+    expect(sanitizeNum('60.5.', true)).toBe('60.5')
+    expect(sanitizeNum('60,5,', true)).toBe('60,5')
+    expect(sanitizeNum('60..5', true)).toBe('60.5')
+    expect(sanitizeNum('60,,5', true)).toBe('60,5')
+    expect(sanitizeNum('60.5.2.3', true)).toBe('60.523')
+    expect(parseNum(sanitizeNum('60.5.', true))).toBe(60.5)
+    expect(parseNum(sanitizeNum('60,5,', true))).toBe(60.5)
+    expect(parseNum(sanitizeNum('60.5.2.3', true))).toBe(60.52)
+
+    // Mixed dot and comma separators keep only the first
+    expect(sanitizeNum('60.5,', true)).toBe('60.5')
+    expect(sanitizeNum('60,5.', true)).toBe('60,5')
+    expect(sanitizeNum('60.,5', true)).toBe('60.5')
+    expect(sanitizeNum('60,.5', true)).toBe('60,5')
+    expect(parseNum(sanitizeNum('60.5,', true))).toBe(60.5)
+    expect(parseNum(sanitizeNum('60,5.', true))).toBe(60.5)
+
+    // Leading and trailing separators
+    expect(sanitizeNum('60.', true)).toBe('60.')
+    expect(sanitizeNum('60,', true)).toBe('60,')
+    expect(sanitizeNum('60..', true)).toBe('60.')
+    expect(sanitizeNum('60,,', true)).toBe('60,')
+    expect(sanitizeNum('.5', true)).toBe('.5')
+    expect(sanitizeNum(',5', true)).toBe(',5')
+    expect(sanitizeNum('..5', true)).toBe('.5')
+    expect(sanitizeNum(',.5', true)).toBe(',5')
+    expect(sanitizeNum('.', true)).toBe('.')
+    expect(sanitizeNum(',', true)).toBe(',')
+    expect(sanitizeNum('.,', true)).toBe('.')
+    expect(parseNum(sanitizeNum('60.', true))).toBe(60)
+    expect(parseNum(sanitizeNum(',5', true))).toBe(0.5)
+    expect(parseNum(sanitizeNum('.', true))).toBeNull()
+    expect(parseNum(sanitizeNum('.,', true))).toBeNull()
+
+    // Empty and non-numeric input
+    expect(sanitizeNum('', true)).toBe('')
+    expect(sanitizeNum('abc', true)).toBe('')
+    expect(sanitizeNum('-47.5 kg', true)).toBe('47.5')
+    expect(parseNum(sanitizeNum('', true))).toBeNull()
+    expect(parseNum(sanitizeNum('abc', true))).toBeNull()
+    expect(parseNum(sanitizeNum('-47.5 kg', true))).toBe(47.5)
+  })
+
+  it('strips all non-digits in integer mode', () => {
+    expect(sanitizeNum('12')).toBe('12')
+    expect(sanitizeNum('12', false)).toBe('12')
+    expect(sanitizeNum('12.5', false)).toBe('125')
+    expect(sanitizeNum('12,5', false)).toBe('125')
+    expect(sanitizeNum('.,-8a', false)).toBe('8')
+    expect(sanitizeNum('.,', false)).toBe('')
+    expect(sanitizeNum('', false)).toBe('')
+    expect(parseNum(sanitizeNum('', false))).toBeNull()
+    expect(parseNum(sanitizeNum('.,', false))).toBeNull()
   })
 
   it('formats sets and relative days in Italian and English', () => {

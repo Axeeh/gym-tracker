@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import type { ColorKey } from './types'
-import { parseNum } from './format'
+import { parseNum, sanitizeNum } from './format'
 import { ICONS, type IconKey } from './icons'
 import { useToast } from './flash'
 import { useI18n, type Lang } from './i18n'
@@ -100,7 +100,7 @@ export function NumberField({
           setText(toText(value, lang))
         }}
         onChange={(e) => {
-          const clean = e.target.value.replace(decimals ? /[^\d.,]/g : /\D/g, '')
+          const clean = sanitizeNum(e.target.value, decimals)
           setText(clean)
           onChange(parseNum(clean))
         }}

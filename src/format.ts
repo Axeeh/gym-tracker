@@ -27,6 +27,17 @@ export function parseNum(text: string): number | null {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null
 }
 
+// Keep digits only, plus at most one decimal separator (. or ,) when decimals are allowed
+export function sanitizeNum(text: string, decimals = false): string {
+  if (!decimals) return text.replace(/\D/g, '')
+  let seen = false
+  return text.replace(/[^\d.,]/g, '').replace(/[.,]/g, (sep) => {
+    if (seen) return ''
+    seen = true
+    return sep
+  })
+}
+
 export function fmtClock(totalSeconds: number) {
   const s = Math.max(0, Math.round(totalSeconds))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
