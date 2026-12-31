@@ -309,7 +309,7 @@ export function newRecords(session: Session, previous: Session[]): RecordHit[] {
         if (m != null && (prev == null || m > prev)) prev = m
       }
       if (prev != null && max > prev)
-        hits.push({ name: log.name, part: log.parts?.[p], w: max, prev })
+        hits.push({ name: log.name, part: log.parts?.[p]?.trim() || undefined, w: max, prev })
     }
   }
   return hits

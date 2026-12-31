@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, Minus, Plus } from 'lucide-react'
 import type { AppState, Day, DraftExercise, Exercise, Session } from '../types'
 import { draftProgress, lastLog, progressionFor } from '../logic'
-import { fmtClock, fmtKg, fmtNum, fmtSet, fmtSets, nSets, relDay } from '../format'
+import { fmtClock, fmtKg, fmtNum, fmtPart, fmtSet, fmtSets, nSets, relDay } from '../format'
 import {
   addSet,
   bumpWeights,
@@ -295,7 +295,7 @@ function ExerciseBlock({
               ) : (
                 <span className="num">
                   {hasValue(draftEx)
-                    ? (ex.parts ?? ['']).map((name, p) => (
+                    ? (ex.parts ? ex.parts.map((name, p) => fmtPart(name, p, lang)) : [null]).map((name, p) => (
                         // Supersets show one line per part
                         <span key={p} className="part-sets">
                           {name && <span className="sr-only">{name}: </span>}
@@ -417,11 +417,12 @@ function SetEditor({
             </div>
             {/* Keyed by set index so a focused field never leaks into the next set */}
             <div className="current-rows" key={idx}>
-              {(ex.parts ?? [null]).map((partName, p) => {
+              {(ex.parts ?? [null]).map((rawPart, p) => {
+                const partName = ex.parts ? fmtPart(rawPart, p, lang) : null
                 const prefix = t.workout.setPrefix(idx + 1, partName)
                 return (
                   <div key={p}>
-                    {partName && (
+                    {ex.parts && (
                       <p className="part-name">
                         <strong>{partName}</strong>
                         {before(p)}

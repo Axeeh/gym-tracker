@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CalendarDays, ChevronRight, FileDown, Pencil, Plus, Trash2, X } from 'lucide-react'
 import type { AppState, LoggedExercise, Session } from '../types'
 import { byDateDesc, partCount, sessionSetCount, sessionVolume } from '../logic'
-import { fmtDate, fmtMonth, fmtNum, fmtSets, nEx, nSets, nWorkouts, parseNum } from '../format'
+import { fmtDate, fmtMonth, fmtNum, fmtPart, fmtSets, nEx, nSets, nWorkouts, parseNum } from '../format'
 import { deleteSession, didSaveFail, saveLoggedSets } from '../store'
 import { toast } from '../flash'
 import { exportSessionPdf } from '../pdf'
@@ -66,7 +66,7 @@ export function History({ state }: { state: AppState }) {
               <div key={ex.exId} className="detail-ex">
                 <div>
                   <h3>{ex.name}</h3>
-                  {ex.parts && <p>{ex.parts.join(' + ')}</p>}
+                  {ex.parts && <p>{ex.parts.map((name, p) => fmtPart(name, p, lang)).join(' + ')}</p>}
                   <p>{fmtSets(ex.sets, lang)}</p>
                 </div>
                 {s.source !== 'note' && (
@@ -243,7 +243,7 @@ function SetEditor({
           <strong className="num">{i + 1}</strong>
           <div className="edit-parts">
             {row.parts.map(({ w, r }, p) => {
-              const name = log.parts?.[p] ?? null
+              const name = log.parts ? fmtPart(log.parts[p], p, lang) : null
               const prefix = t.workout.setPrefix(i + 1, name)
               return (
                 <div key={p}>

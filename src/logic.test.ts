@@ -22,7 +22,7 @@ import {
   staleSessions,
   syncDraft,
 } from './logic'
-import { fmtNum, fmtSets, nDays, nEx, parseNum, planAsText, relDay, sanitizeNum } from './format'
+import { fmtNum, fmtPart, fmtSets, nDays, nEx, parseNum, planAsText, relDay, sanitizeNum } from './format'
 import {
   buildDayProgressPdf,
   buildWorkoutPdf,
@@ -343,6 +343,29 @@ describe('finishing a workout', () => {
     expect(newRecords(today, s.sessions)).toEqual([{ name: 'chest-press', part: undefined, w: 50, prev: 45 }])
   })
 
+  it('drops blank superset part names on personal records instead of emitting empty strings', () => {
+    const s = base()
+    const today: Session = {
+      id: 'push-blank-parts',
+      dayId: 'push',
+      dayName: 'Push',
+      color: 'corallo',
+      date: new Date('2026-09-28T08:00:00').toISOString(),
+      exercises: [
+        {
+          exId: 'croci-cavi',
+          name: 'Cable fly superset',
+          parts: ['   ', ' Low cable '],
+          sets: [[{ w: 30, r: 10 }, { w: 16, r: 10 }]],
+        },
+      ],
+    }
+    expect(newRecords(today, s.sessions)).toEqual([
+      { name: 'Cable fly superset', part: undefined, w: 30, prev: 27 },
+      { name: 'Cable fly superset', part: 'Low cable', w: 16, prev: 14 },
+    ])
+  })
+
   it('advances to the next day in rotation, ignoring note sessions', () => {
     const s = base()
     expect(nextDayId(s.days, s.sessions)).toBe('push')
@@ -578,6 +601,16 @@ describe('formatting, localization, and backup validation', () => {
     expect(itText).toContain('Superset croci ai cavi 27kg - 14kg')
     const enText = planAsText(s.days, s.sessions, 'en')
     expect(enText).toContain('Day 1, Push\nChest press 45kg 40kg 40kg')
+  })
+
+  it('formats superset part labels with localized fallbacks when blank', () => {
+    expect(fmtPart('High cable', 0, 'en')).toBe('High cable')
+    expect(fmtPart('  Low cable  ', 1, 'en')).toBe('Low cable')
+    expect(fmtPart('', 0, 'it')).toBe('Esercizio A')
+    expect(fmtPart('   ', 1, 'it')).toBe('Esercizio B')
+    expect(fmtPart('', 0, 'en')).toBe('Exercise A')
+    expect(fmtPart(null, 1, 'en')).toBe('Exercise B')
+    expect(fmtPart(undefined, 0, 'en')).toBe('Exercise A')
   })
 
   it('rejects invalid backup files', () => {
@@ -966,6 +999,68 @@ describe('PDF export', () => {
     const enText = decode(buildDayProgressPdf(pushDay, s.sessions, { metric: 'reps', lang: 'en' }))
     expect(enText).toContain('PROGRESS \\267 REPS')
     expect(enText).toContain('(25 reps)')
+  })
+
+  it('falls back to localized part labels and exercise names in PDFs when superset part names are blank', () => {
+    const s = base()
+    const workout: Session = {
+      id: 'push-blank-parts',
+      dayId: 'push',
+      dayName: 'Push',
+      color: 'corallo',
+      date: new Date('2026-10-01T18:15:00').toISOString(),
+      exercises: [
+        {
+          exId: 'croci-cavi',
+          name: 'Cable fly superset',
+          parts: ['', '   '],
+          sets: [[{ w: 30, r: 10 }, { w: 16, r: 10 }]],
+        },
+      ],
+    }
+
+    const itPdf = decode(
+      buildWorkoutPdf(workout, {
+        days: s.days,
+        records: [{ name: 'Cable fly superset', part: '', w: 30, prev: 27 }],
+        lang: 'it',
+      }),
+    )
+    expect(itPdf).toContain('(Superset: A Esercizio A + B Esercizio B)')
+    expect(itPdf).toContain('(A \\267 ESERCIZIO A)')
+    expect(itPdf).toContain('(B \\267 ESERCIZIO B)')
+    expect(itPdf).toContain('(Cable fly superset)')
+    expect(itPdf).not.toContain('(A \\267 )')
+
+    const enPdf = decode(
+      buildWorkoutPdf(workout, {
+        days: s.days,
+        records: [
+          { name: 'Cable fly superset', part: '   ', w: 30, prev: 27 },
+          { name: 'Cable fly superset', part: 'Low cable', w: 16, prev: 14 },
+        ],
+        lang: 'en',
+      }),
+    )
+    expect(enPdf).toContain('(Superset: A Exercise A + B Exercise B)')
+    expect(enPdf).toContain('(A \\267 EXERCISE A)')
+    expect(enPdf).toContain('(B \\267 EXERCISE B)')
+    expect(enPdf).toContain('(Cable fly superset)')
+    expect(enPdf).toContain('(Low cable)')
+
+    const dayWithBlankParts: Day = {
+      ...push(s),
+      exercises: push(s).exercises.map((e) =>
+        e.id === 'croci-cavi' ? { ...e, parts: ['', '   '] as [string, string] } : e,
+      ),
+    }
+    const itProg = decode(buildDayProgressPdf(dayWithBlankParts, s.sessions, { lang: 'it' }))
+    expect(itProg).toContain('(A \\267 Esercizio A \\267 Peso max \\267 1 dato)')
+    expect(itProg).toContain('(B \\267 Esercizio B \\267 Peso max \\267 1 dato)')
+
+    const enProg = decode(buildDayProgressPdf(dayWithBlankParts, s.sessions, { lang: 'en' }))
+    expect(enProg).toContain('(A \\267 Exercise A \\267 Max weight \\267 1 entry)')
+    expect(enProg).toContain('(B \\267 Exercise B \\267 Max weight \\267 1 entry)')
   })
 })
 

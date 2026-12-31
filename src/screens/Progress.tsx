@@ -13,7 +13,7 @@ import {
   type Point,
   type Range,
 } from '../logic'
-import { fmtDate, fmtNum, fmtPct, fmtSet, fmtSets, fmtShortDate, relDay } from '../format'
+import { fmtDate, fmtNum, fmtPart, fmtPct, fmtSet, fmtSets, fmtShortDate, relDay } from '../format'
 import { exportDayProgressPdf } from '../pdf'
 import { useI18n } from '../i18n'
 import { Seg } from '../ui'
@@ -142,7 +142,7 @@ export function Progress({ state }: { state: AppState }) {
                   label={t.progress.supersetPartLabel}
                   value={String(part)}
                   onChange={(v) => setPart(Number(v))}
-                  options={ex.parts.map((name, i) => ({ value: String(i), label: name }))}
+                  options={ex.parts.map((name, i) => ({ value: String(i), label: fmtPart(name, i, lang) }))}
                 />
               )}
             </ExerciseProgress>
