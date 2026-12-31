@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { CalendarDays, ChevronRight, FileDown, Trash2 } from 'lucide-react'
-import type { AppState, Session } from '../types'
-import { byDateDesc, sessionSetCount, sessionVolume } from '../logic'
-import { fmtDate, fmtMonth, fmtNum, fmtSets, nEx, nSets, nWorkouts } from '../format'
-import { deleteSession } from '../store'
+import { CalendarDays, ChevronRight, FileDown, Pencil, Plus, Trash2, X } from 'lucide-react'
+import type { AppState, LoggedExercise, Session } from '../types'
+import { byDateDesc, partCount, sessionSetCount, sessionVolume } from '../logic'
+import { fmtDate, fmtMonth, fmtNum, fmtSets, nEx, nSets, nWorkouts, parseNum } from '../format'
+import { deleteSession, didSaveFail, saveLoggedSets } from '../store'
 import { toast } from '../flash'
 import { exportSessionPdf } from '../pdf'
 import { localeFor, useI18n } from '../i18n'
@@ -13,6 +13,7 @@ export function History({ state }: { state: AppState }) {
   const { lang, t } = useI18n()
   const [openId, setOpenId] = useState<string | null>(null)
   const [toDelete, setToDelete] = useState<Session | null>(null)
+  const [edit, setEdit] = useState<{ session: Session; log: LoggedExercise } | null>(null)
 
   const sorted = byDateDesc(state.sessions)
   const real = sorted.filter((s) => s.source !== 'note')
@@ -63,13 +64,21 @@ export function History({ state }: { state: AppState }) {
             )}
             {s.exercises.map((ex) => (
               <div key={ex.exId} className="detail-ex">
-                <h3>{ex.name}</h3>
-                {ex.parts && (
-                  <p>
-                    {ex.parts[0]} + {ex.parts[1]}
-                  </p>
+                <div>
+                  <h3>{ex.name}</h3>
+                  {ex.parts && <p>{ex.parts.join(' + ')}</p>}
+                  <p>{fmtSets(ex.sets, lang)}</p>
+                </div>
+                {s.source !== 'note' && (
+                  <button
+                    type="button"
+                    className="icon-btn plain"
+                    aria-label={t.history.editExercise(ex.name)}
+                    onClick={() => setEdit({ session: s, log: ex })}
+                  >
+                    <Pencil size={18} aria-hidden="true" />
+                  </button>
                 )}
-                <p>{fmtSets(ex.sets, lang)}</p>
               </div>
             ))}
             <div className="detail-actions">
@@ -128,6 +137,18 @@ export function History({ state }: { state: AppState }) {
         </section>
       )}
 
+      <Sheet open={!!edit} onClose={() => setEdit(null)} labelledBy="edit-sets-title">
+        {edit && (
+          <SetEditor
+            {...edit}
+            bodyweight={state.days.some((day) =>
+              day.exercises.some((ex) => ex.id === edit.log.exId && ex.bodyweight),
+            )}
+            close={() => setEdit(null)}
+          />
+        )}
+      </Sheet>
+
       <Sheet open={!!toDelete} onClose={() => setToDelete(null)} labelledBy="del-title">
         {toDelete && (
           <>
@@ -154,5 +175,130 @@ export function History({ state }: { state: AppState }) {
         )}
       </Sheet>
     </main>
+  )
+}
+
+// Keep partial decimal input local until Save. Historical sets are independent:
+// changing a weight here must never propagate to another logged set.
+function SetEditor({
+  session,
+  log,
+  bodyweight,
+  close,
+}: {
+  session: Session
+  log: LoggedExercise
+  bodyweight: boolean
+  close: () => void
+}) {
+  const { lang, t } = useI18n()
+  const asText = (n: number | null) =>
+    n == null ? '' : String(n).replace('.', lang === 'it' ? ',' : '.')
+  const [rows, setRows] = useState(() =>
+    log.sets.map((set) => ({
+      allowEmpty: set.every(({ w, r }) => w == null && r == null),
+      parts: set.map(({ w, r }) => ({ w: asText(w), r: asText(r) })),
+    })),
+  )
+  const sets = rows.map((row) => row.parts.map(({ w, r }) => ({ w: parseNum(w), r: parseNum(r) })))
+  const empty = rows.some((row) => !row.allowEmpty && row.parts.every(({ w, r }) => !w && !r))
+  const changed = JSON.stringify(sets) !== JSON.stringify(log.sets)
+  const update = (i: number, p: number, field: 'w' | 'r', value: string) => {
+    const next = [...rows]
+    const parts = [...next[i].parts]
+    parts[p] = { ...parts[p], [field]: value }
+    next[i] = { ...next[i], parts }
+    setRows(next)
+  }
+
+  return (
+    <form
+      className="set-editor"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!changed || empty) return
+        const saved = saveLoggedSets(session.id, log, sets)
+        close()
+        if (!saved) toast(t.history.editConflict)
+        else if (!didSaveFail()) toast(t.history.updatedToast)
+      }}
+    >
+      <div className="edit-actions">
+        <button type="button" className="btn btn-text" onClick={close}>
+          {t.common.cancel}
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={!changed || empty}>
+          {t.workout.save}
+        </button>
+      </div>
+      <h2 id="edit-sets-title">{log.name}</h2>
+      <p>{session.dayName} · {fmtDate(session.date, lang)}</p>
+      <div className="edit-row edit-labels" aria-hidden="true">
+        <span>{t.workout.setsGroupLabel}</span>
+        <span>{t.workout.weightUnit(bodyweight)}</span>
+        <span>{t.progress.views.reps}</span>
+      </div>
+      {rows.map((row, i) => (
+        <div className="edit-row" key={i}>
+          <strong className="num">{i + 1}</strong>
+          <div className="edit-parts">
+            {row.parts.map(({ w, r }, p) => {
+              const name = log.parts?.[p] ?? null
+              const prefix = t.workout.setPrefix(i + 1, name)
+              return (
+                <div key={p}>
+                  {name && <span>{name}</span>}
+                  <input
+                    className="text-input num"
+                    aria-label={t.workout.weightFieldLabel(prefix, bodyweight)}
+                    inputMode="decimal"
+                    pattern="([0-9]+([.,][0-9]{0,2})?|[.,][0-9]{1,2})"
+                    maxLength={10}
+                    placeholder="–"
+                    value={w}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => update(i, p, 'w', e.target.value)}
+                  />
+                  <input
+                    className="text-input num"
+                    aria-label={t.workout.repsFieldLabel(prefix)}
+                    inputMode="numeric"
+                    pattern="[0-9]+"
+                    maxLength={7}
+                    placeholder="–"
+                    value={r}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => update(i, p, 'r', e.target.value)}
+                  />
+                </div>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            className="icon-btn plain"
+            aria-label={t.history.removeSet(i + 1)}
+            disabled={rows.length === 1}
+            onClick={() => setRows(rows.filter((_, j) => i !== j))}
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="btn btn-text"
+        onClick={(event) => {
+          const button = event.currentTarget
+          const parts = Array.from({ length: partCount(log) }, () => ({ w: '', r: '' }))
+          setRows([...rows, { allowEmpty: false, parts }])
+          requestAnimationFrame(() => button.scrollIntoView({ block: 'nearest' }))
+        }}
+      >
+        <Plus size={18} aria-hidden="true" />
+        {t.workout.addSet}
+      </button>
+      {empty && <p role="status">{t.history.emptySet}</p>}
+    </form>
   )
 }

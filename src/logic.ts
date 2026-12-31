@@ -184,6 +184,41 @@ export function isStarted(day: Day, draft: Draft | undefined, sessions: Session[
   })
 }
 
+// Correct one historical exercise, even if the plan has since changed. A stale
+// editor must not overwrite edits made in another tab or recreate a deleted log.
+export function correctLoggedSets(
+  state: AppState,
+  sessionId: string,
+  original: LoggedExercise,
+  sets: Entry[][],
+): AppState {
+  const session = state.sessions.find((s) => s.id === sessionId)
+  const log = session?.exercises.find((ex) => ex.exId === original.exId)
+  if (!session || session.source === 'note' || !log || JSON.stringify(log) !== JSON.stringify(original))
+    return state
+  if (!sets.length || sets.some((row) => row.length !== partCount(log))) return state
+
+  const exercises = session.exercises.map((ex) => (ex === log ? { ...ex, sets } : ex))
+  const sessions = state.sessions.map((s) => (s === session ? { ...s, exercises } : s))
+
+  // Opening a workout just to look creates a draft. Refresh only its prefill,
+  // and leave all in-progress workouts (including partially logged ones) alone.
+  let drafts = state.drafts
+  if (lastLog(state.sessions, log.exId)?.session === session) {
+    for (const day of state.days) {
+      const draft = drafts[day.id]
+      const ex = day.exercises.find((e) => e.id === log.exId)
+      if (!draft || !ex || !draft.exercises[ex.id] || isStarted(day, draft, state.sessions)) continue
+      const updated = { ...draft.exercises[ex.id], sets: prefillSets(ex, sessions) }
+      drafts = {
+        ...drafts,
+        [day.id]: { ...draft, exercises: { ...draft.exercises, [ex.id]: updated } },
+      }
+    }
+  }
+  return { ...state, sessions, drafts }
+}
+
 const hasValue = (s: DraftSet) => s.e.some((en) => en.w != null || en.r != null)
 
 export function draftToSession(

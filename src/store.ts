@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import type { AppState, Day, Draft, DraftExercise, Exercise, Session } from './types'
+import type { AppState, Day, Draft, DraftExercise, Entry, Exercise, LoggedExercise, Session } from './types'
 import { freshState, templateState } from './seed'
 import { getLang, messages } from './i18n'
 import {
   applyEntry,
   COLORS,
+  correctLoggedSets,
   createDraft,
   draftEnd,
   draftToSession,
@@ -310,6 +311,13 @@ export function moveExercise(dayId: string, exId: string, dir: -1 | 1) {
 }
 
 // ---------- history and backups ----------
+
+export function saveLoggedSets(sessionId: string, original: LoggedExercise, sets: Entry[][]) {
+  const next = correctLoggedSets(state, sessionId, original, sets)
+  if (next === state) return false
+  set(() => next)
+  return true
+}
 
 export function deleteSession(id: string) {
   set((s) => ({ ...s, sessions: s.sessions.filter((x) => x.id !== id) }))

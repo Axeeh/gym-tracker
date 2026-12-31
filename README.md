@@ -18,6 +18,7 @@ Live at **[la-mia-scheda-gym.netlify.app](https://la-mia-scheda-gym.netlify.app)
 - **Double-progression hints** — Suggests when to bump the weight once you hit your rep target across all sets or repeat the same load for two sessions in a row.
 - **Auto-saving forgotten sessions** — Workouts left open for 2 hours after the last checked set are saved automatically at that timestamp, with an option to reopen them.
 - **Progress tracking** — Whole-day percentage progress (equal-weighted Epley score combining weight and reps), individual exercise charts (progress, max weight, total reps), and selectable time windows (`1 wk`, `1 mo`, `3 mo`, `All`).
+- **Workout corrections** — Open a saved workout in History and tap the pencil beside an exercise to fix weights or reps, add a missed set, or remove an extra one. Changes apply on Save and leave the plan and workouts in progress intact.
 - **Session history & vector PDF exports** — Browse past sessions grouped by month and export clean A4 vector PDFs for individual workouts or full-day progress charts — generated entirely on device with zero external PDF libraries.
 - **Share plans via link** — Generate a compact, compressed URL that imports days and exercises onto another phone without ever exposing your weights or workout history.
 - **Bilingual UI (Italian & English)** — Switch language anytime in **Plan → Settings** (and on the Welcome screen).

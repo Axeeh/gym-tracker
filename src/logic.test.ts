@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { freshState, noteSessions, templateState } from './seed'
 import {
   applyEntry,
+  correctLoggedSets,
   createDraft,
   draftEnd,
   draftToSession,
@@ -16,6 +17,7 @@ import {
   dayProgress,
   progressSeries,
   rangeStart,
+  sessionVolume,
   staleSessions,
   syncDraft,
 } from './logic'
@@ -148,6 +150,76 @@ describe('prefill and draft sync', () => {
     const synced = syncDraft(changed, draft, s.sessions)
     expect(synced.exercises['chest-press']).toBeUndefined()
     expect(synced.exercises['new-ex'].sets).toHaveLength(2)
+  })
+})
+
+describe('correcting saved workouts', () => {
+  function logged() {
+    const state = base()
+    const saved = session('push', '2026-09-28T08:00:00', { 'chest-press': [[30, 8], [30, 8]] })
+    saved.durationMin = 35
+    state.sessions.push(saved)
+    state.drafts.push = createDraft(push(state), state.sessions)
+    return { state, saved, log: saved.exercises[0] }
+  }
+
+  it('refreshes an untouched prefill without starting a workout or propagating the correction', () => {
+    const { state, saved, log } = logged()
+    const sets = [[{ w: 32.5, r: 7 }], log.sets[1]]
+    const result = correctLoggedSets(state, saved.id, log, sets)
+    expect(result.sessions.at(-1)).toEqual({ ...saved, exercises: [{ ...log, sets }] })
+    expect(result.drafts.push.exercises[log.exId].sets.map((x) => x.e)).toEqual([...sets, sets[1]])
+    expect(isStarted(push(result), result.drafts.push, result.sessions)).toBe(false)
+    expect(state.drafts.push.exercises[log.exId].sets[0].e[0].w).toBe(30)
+    expect(progressSeries(result.sessions, log.exId, 'weight').at(-1)?.value).toBe(32.5)
+    expect(normalizeState(JSON.parse(JSON.stringify(result)))).toEqual(result)
+  })
+
+  it('keeps ongoing workouts intact even when another exercise is the only one started', () => {
+    const { state, saved, log } = logged()
+    state.drafts.push.exercises['croci-cavi'].sets[0].done = true
+    const result = correctLoggedSets(state, saved.id, log, [[{ w: 25, r: 9 }]])
+    expect(result.drafts).toBe(state.drafts)
+    expect(result.sessions.at(-1)?.exercises[0].sets).toHaveLength(1)
+    expect(prefillSets(push(result).exercises[0], result.sessions)[0].e[0].w).toBe(25)
+  })
+
+  it('updates older chart points without changing the most recent prefill', () => {
+    const { state, saved, log } = logged()
+    const latest = session('push', '2026-10-02T08:00:00', { 'chest-press': [[40, 8]] })
+    state.sessions.push(latest)
+    state.drafts.push = createDraft(push(state), state.sessions)
+    const result = correctLoggedSets(state, saved.id, log, [[{ w: 35, r: 8 }]])
+    expect(progressSeries(result.sessions, log.exId, 'weight').slice(-2).map((p) => p.value)).toEqual([35, 40])
+    expect(result.sessions.at(-1)).toBe(latest)
+    expect(result.drafts).toBe(state.drafts)
+    expect(isStarted(push(result), result.drafts.push, result.sessions)).toBe(false)
+  })
+
+  it('preserves both parts and historical names after a plan is removed', () => {
+    const { state, saved, log } = logged()
+    state.days = []
+    state.drafts = {}
+    const pair = [{ w: 10, r: 8 }, { w: null, r: 7 }]
+    saved.exercises.push({ exId: 'pair', name: 'Pair', parts: ['A', 'B'], sets: [pair] })
+    const added = [{ w: 8, r: 6 }, { w: 5, r: 4 }]
+    const result = correctLoggedSets(state, saved.id, saved.exercises[1], [pair, added])
+    const updated = result.sessions.at(-1)!
+    expect(updated.exercises).toEqual([log, { ...saved.exercises[1], sets: [pair, added] }])
+    expect(sessionVolume(updated)).toBe(sessionVolume(saved) + 68)
+    expect(progressSeries(result.sessions, 'pair', 'reps', 1)[0].value).toBe(11)
+  })
+
+  it('rejects stale edits, missing workouts, starting notes, empty lists and wrong part counts', () => {
+    const { state, saved, log } = logged()
+    const note = state.sessions[0]
+    const sets = [[{ w: null, r: 9 }]]
+    expect(correctLoggedSets(state, note.id, note.exercises[0], sets)).toBe(state)
+    expect(correctLoggedSets(state, 'deleted', log, sets)).toBe(state)
+    expect(correctLoggedSets(state, saved.id, log, [])).toBe(state)
+    expect(correctLoggedSets(state, saved.id, log, [[...sets[0], ...sets[0]]])).toBe(state)
+    const result = correctLoggedSets(state, saved.id, log, sets)
+    expect(correctLoggedSets(result, saved.id, log, log.sets)).toBe(result)
   })
 })
 
