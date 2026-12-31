@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { freshState, noteSessions, templateState } from './seed'
 import {
+  addPlanExercises,
   applyEntry,
   buildPlanDays,
   correctLoggedSets,
   createDraft,
+  deletePlanExercise,
   draftEnd,
+  draftProgress,
   draftToSession,
   dropSet,
   isStarted,
   markActivity,
+  movePlanExercise,
   newRecords,
   nextDayId,
   normalizeState,
@@ -18,10 +22,24 @@ import {
   dayProgress,
   progressSeries,
   rangeStart,
+  removeSession,
   sessionVolume,
   staleSessions,
   syncDraft,
+  updatePlanExercise,
 } from './logic'
+import {
+  addExercises,
+  deleteExercise,
+  deleteSession,
+  finishDraft,
+  getState,
+  moveExercise,
+  openDraft,
+  replaceState,
+  toggleDone,
+  updateExercise,
+} from './store'
 import { fmtNum, fmtPart, fmtSets, nDays, nEx, parseNum, planAsText, relDay, sanitizeNum } from './format'
 import {
   buildDayProgressPdf,
@@ -826,6 +844,221 @@ describe('started workout detection', () => {
     expect(change((sets) => sets.map((r, i) => (i ? r : { ...r, done: true })))).toBe(true)
     expect(change((sets) => applyEntry(sets, 0, 0, 'w', 50))).toBe(true)
     expect(change((sets) => [...sets, sets[0]])).toBe(true)
+  })
+})
+
+describe('plan and history mutations with active drafts', () => {
+  const pullOf = (s: ReturnType<typeof base>) => s.days.find((d) => d.id === 'pull')!
+  const withPullHistory = () => {
+    const s = base()
+    s.sessions.push(
+      session('pull', '2026-09-27T08:00:00', { rematore: [[45, 9], [45, 8], [40, 8]] }),
+      session('pull', '2026-09-30T08:00:00', { rematore: [[50, 9], [50, 9], [47.5, 8]] }),
+    )
+    return s
+  }
+
+  it('discards an untouched draft on exercise set or superset edits without flipping it to started', () => {
+    const s = withPullHistory()
+    s.drafts.pull = createDraft(pullOf(s), s.sessions)
+    s.drafts.push = createDraft(push(s), s.sessions)
+    s.drafts.push.exercises['chest-press'].sets[0].done = true
+    expect(draftProgress(pullOf(s), s.drafts.pull)).toEqual({ done: 0, total: 18 })
+
+    const moreSets = updatePlanExercise(s, 'pull', 'rematore', { sets: 4 })
+    expect(moreSets.drafts.pull).toBeUndefined()
+    expect(moreSets.drafts.push).toBe(s.drafts.push)
+    expect(isStarted(pullOf(moreSets), moreSets.drafts.pull, moreSets.sessions)).toBe(false)
+    const reopened = createDraft(pullOf(moreSets), moreSets.sessions)
+    expect(reopened.exercises.rematore.sets).toHaveLength(4)
+    expect(reopened.exercises.rematore.sets.map((r) => r.e[0].w)).toEqual([50, 50, 47.5, 47.5])
+    expect(draftProgress(pullOf(moreSets), reopened)).toEqual({ done: 0, total: 19 })
+    expect(isStarted(pullOf(moreSets), reopened, moreSets.sessions)).toBe(false)
+
+    // Toggling superset on and off also discards an untouched draft
+    const peeked = { ...moreSets, drafts: { ...moreSets.drafts, pull: reopened } }
+    const supersetOn = updatePlanExercise(peeked, 'pull', 'rematore', { parts: ['A', 'B'] })
+    expect(supersetOn.drafts.pull).toBeUndefined()
+    const supersetDraft = createDraft(pullOf(supersetOn), supersetOn.sessions)
+    expect(supersetDraft.exercises.rematore.sets[0].e).toHaveLength(2)
+    expect(isStarted(pullOf(supersetOn), supersetDraft, supersetOn.sessions)).toBe(false)
+
+    const supersetOff = updatePlanExercise(
+      { ...supersetOn, drafts: { ...supersetOn.drafts, pull: supersetDraft } },
+      'pull',
+      'rematore',
+      { parts: undefined },
+    )
+    expect(supersetOff.drafts.pull).toBeUndefined()
+    expect(normalizeState(JSON.parse(JSON.stringify(supersetOff)))).toEqual(supersetOff)
+  })
+
+  it('discards an untouched draft on add, delete, and move exercise mutations', () => {
+    const extra: Exercise = { id: 'face-pull-extra', name: 'Face pull', target: 12, sets: 2, rest: 60, step: 2.5 }
+
+    const s1 = withPullHistory()
+    s1.drafts.pull = createDraft(pullOf(s1), s1.sessions)
+    const added = addPlanExercises(s1, 'pull', [extra])
+    expect(added.drafts.pull).toBeUndefined()
+    expect(pullOf(added).exercises.at(-1)?.id).toBe('face-pull-extra')
+    expect(isStarted(pullOf(added), added.drafts.pull, added.sessions)).toBe(false)
+
+    const s2 = { ...added, drafts: { pull: createDraft(pullOf(added), added.sessions) } }
+    const moved = movePlanExercise(s2, 'pull', 'rematore', 1)
+    expect(moved.drafts.pull).toBeUndefined()
+    expect(pullOf(moved).exercises.map((e) => e.id).slice(0, 3)).toEqual(['trazioni', 'lat-machine', 'rematore'])
+    // Out-of-bounds move is a no-op
+    expect(movePlanExercise(s2, 'pull', 'trazioni', -1)).toBe(s2)
+
+    const s3 = { ...moved, drafts: { pull: createDraft(pullOf(moved), moved.sessions) } }
+    const deleted = deletePlanExercise(s3, 'pull', 'face-pull-extra')
+    expect(deleted.drafts.pull).toBeUndefined()
+    expect(pullOf(deleted).exercises.some((e) => e.id === 'face-pull-extra')).toBe(false)
+    expect(isStarted(pullOf(deleted), deleted.drafts.pull, deleted.sessions)).toBe(false)
+  })
+
+  it('discards untouched drafts when deleting a session while preserving started drafts', () => {
+    const s = withPullHistory()
+    const latestPull = s.sessions.at(-1)!
+    s.drafts.pull = createDraft(pullOf(s), s.sessions)
+    s.drafts.legs = createDraft(s.days.find((d) => d.id === 'legs')!, s.sessions)
+    s.drafts.push = createDraft(push(s), s.sessions)
+    s.drafts.push.exercises['chest-press'].sets[0].done = true
+
+    const after = removeSession(s, latestPull.id)
+    expect(after.sessions.some((x) => x.id === latestPull.id)).toBe(false)
+    expect(after.drafts.pull).toBeUndefined()
+    expect(after.drafts.legs).toBeUndefined()
+    expect(after.drafts.push).toBe(s.drafts.push)
+    expect(isStarted(pullOf(after), after.drafts.pull, after.sessions)).toBe(false)
+
+    // Reopening Pull prefills from the earlier session instead of the deleted one
+    const reopened = createDraft(pullOf(after), after.sessions)
+    expect(reopened.exercises.rematore.sets.map((r) => r.e[0].w)).toEqual([45, 45, 40])
+    expect(isStarted(pullOf(after), reopened, after.sessions)).toBe(false)
+
+    // Deleting a non-existent session ID is a no-op
+    expect(removeSession(after, 'missing-id')).toBe(after)
+  })
+
+  it('refreshes untouched exercises in a started draft without touching edited or ticked ones', () => {
+    const s = withPullHistory()
+    const pull = pullOf(s)
+    const draft = createDraft(pull, s.sessions)
+    // Start Pull by ticking a set on trazioni and editing weight on hammer-curl
+    draft.exercises.trazioni.sets[0] = { e: [{ w: null, r: 10 }], done: true }
+    draft.exercises['hammer-curl'].sets = applyEntry(draft.exercises['hammer-curl'].sets, 0, 0, 'w', 14)
+    s.drafts.pull = draft
+
+    // Increasing sets on untouched rematore refreshes its draft sets
+    const step1 = updatePlanExercise(s, 'pull', 'rematore', { sets: 4 })
+    expect(step1.drafts.pull).toBeDefined()
+    expect(isStarted(pullOf(step1), step1.drafts.pull, step1.sessions)).toBe(true)
+    expect(step1.drafts.pull.exercises.rematore.sets).toHaveLength(4)
+    expect(step1.drafts.pull.exercises.rematore.sets.map((r) => r.e[0].w)).toEqual([50, 50, 47.5, 47.5])
+    expect(draftProgress(pullOf(step1), step1.drafts.pull)).toEqual({ done: 1, total: 19 })
+    expect(step1.drafts.pull.exercises.trazioni).toEqual(draft.exercises.trazioni)
+    expect(step1.drafts.pull.exercises['hammer-curl']).toEqual(draft.exercises['hammer-curl'])
+
+    // Consecutive edits (another set increase, then superset toggle on/off) keep refreshing untouched rematore
+    const step2 = updatePlanExercise(step1, 'pull', 'rematore', { sets: 5 })
+    expect(step2.drafts.pull.exercises.rematore.sets).toHaveLength(5)
+    const step3 = updatePlanExercise(step2, 'pull', 'rematore', { parts: ['Part A', 'Part B'] })
+    expect(step3.drafts.pull.exercises.rematore.sets).toHaveLength(5)
+    expect(step3.drafts.pull.exercises.rematore.sets.every((r) => r.e.length === 2)).toBe(true)
+    const step4 = updatePlanExercise(step3, 'pull', 'rematore', { parts: undefined })
+    expect(step4.drafts.pull.exercises.rematore.sets.every((r) => r.e.length === 1)).toBe(true)
+
+    // Non-set metadata edits on untouched exercises leave the draft reference untouched
+    const renamed = updatePlanExercise(step4, 'pull', 'rematore', { name: 'Row', rest: 90 })
+    expect(renamed.drafts).toBe(step4.drafts)
+
+    // Editing a ticked or weight-edited exercise never overwrites its logged draft sets
+    const editTicked = updatePlanExercise(step4, 'pull', 'trazioni', { sets: 5 })
+    expect(editTicked.drafts.pull.exercises.trazioni.sets).toEqual(draft.exercises.trazioni.sets)
+    const editWeight = updatePlanExercise(step4, 'pull', 'hammer-curl', { sets: 5, parts: ['A', 'B'] })
+    expect(editWeight.drafts.pull.exercises['hammer-curl'].sets).toEqual(draft.exercises['hammer-curl'].sets)
+  })
+
+  it('preserves started drafts on add/move and prunes deleted exercises cleanly', () => {
+    const s = withPullHistory()
+    const draft = createDraft(pullOf(s), s.sessions)
+    draft.exercises.trazioni.sets[0] = { e: [{ w: null, r: 8 }], done: true }
+    s.drafts.pull = draft
+
+    // Adding an exercise keeps the started draft and updates total progress
+    const extra: Exercise = { id: 'curl-extra', name: 'Curl', target: 10, sets: 2, rest: 60, step: 2 }
+    const added = addPlanExercises(s, 'pull', [extra])
+    expect(added.drafts.pull).toBe(draft)
+    expect(draftProgress(pullOf(added), added.drafts.pull)).toEqual({ done: 1, total: 20 })
+
+    // Reordering keeps the started draft intact
+    const moved = movePlanExercise(added, 'pull', 'rematore', 1)
+    expect(moved.drafts.pull).toBe(draft)
+
+    // Deleting an untouched exercise prunes it from the started draft
+    const delUntouched = deletePlanExercise(moved, 'pull', 'rematore')
+    expect(delUntouched.drafts.pull).toBeDefined()
+    expect(delUntouched.drafts.pull.exercises.rematore).toBeUndefined()
+    expect(isStarted(pullOf(delUntouched), delUntouched.drafts.pull, delUntouched.sessions)).toBe(true)
+
+    // Deleting the only started exercise leaves nothing started, so the draft is discarded
+    const delStarted = deletePlanExercise(delUntouched, 'pull', 'trazioni')
+    expect(delStarted.drafts.pull).toBeUndefined()
+    expect(isStarted(pullOf(delStarted), delStarted.drafts.pull, delStarted.sessions)).toBe(false)
+  })
+
+  it('handles the full store flow from peeking to plan edits, session deletion, and finishing shared exercises', () => {
+    const s = withPullHistory()
+    replaceState(s)
+
+    // 1. Peek at Pull without touching anything
+    openDraft('pull')
+    expect(getState().drafts.pull).toBeDefined()
+    expect(isStarted(pullOf(getState()), getState().drafts.pull, getState().sessions)).toBe(false)
+
+    // 2. Edit Rematore sets from 3 to 4 -> untouched draft is discarded
+    updateExercise('pull', 'rematore', { sets: 4 })
+    expect(getState().drafts.pull).toBeUndefined()
+    expect(isStarted(pullOf(getState()), getState().drafts.pull, getState().sessions)).toBe(false)
+
+    // 3. Reopen Pull -> gets 4 sets (19 total) and still counts as not started
+    openDraft('pull')
+    expect(getState().drafts.pull.exercises.rematore.sets).toHaveLength(4)
+    expect(draftProgress(pullOf(getState()), getState().drafts.pull)).toEqual({ done: 0, total: 19 })
+    expect(isStarted(pullOf(getState()), getState().drafts.pull, getState().sessions)).toBe(false)
+
+    // 4. Add, move, delete exercises and delete a session all clear untouched drafts
+    const extra: Exercise = { id: 'shrugs', name: 'Shrugs', target: 12, sets: 2, rest: 60, step: 2.5 }
+    addExercises('pull', [extra])
+    expect(getState().drafts.pull).toBeUndefined()
+    openDraft('pull')
+    moveExercise('pull', 'shrugs', -1)
+    expect(getState().drafts.pull).toBeUndefined()
+    openDraft('pull')
+    deleteExercise('pull', 'shrugs')
+    expect(getState().drafts.pull).toBeUndefined()
+    openDraft('pull')
+    deleteSession(getState().sessions.at(-1)!.id)
+    expect(getState().drafts.pull).toBeUndefined()
+
+    // 5. Finishing a workout with a shared exercise ID clears another day's untouched draft
+    const shared = structuredClone(getState())
+    shared.days[0].exercises.push({
+      id: 'rematore',
+      name: 'Rematore',
+      target: 9,
+      sets: 3,
+      rest: 120,
+      step: 2.5,
+    })
+    replaceState(shared)
+    openDraft('pull')
+    openDraft('push')
+    toggleDone('push', 'rematore', 0)
+    finishDraft('push', false)
+    expect(getState().drafts.pull).toBeUndefined()
+    expect(isStarted(pullOf(getState()), getState().drafts.pull, getState().sessions)).toBe(false)
   })
 })
 
