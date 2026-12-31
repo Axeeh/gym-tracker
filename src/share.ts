@@ -291,6 +291,7 @@ export function plansEqual(a: Day[], b: Day[]): boolean {
         (ea.note ?? '') !== (eb.note ?? '') ||
         Boolean(ea.bodyweight) !== Boolean(eb.bodyweight) ||
         (ea.icon ?? '') !== (eb.icon ?? '') ||
+        Boolean(ea.parts) !== Boolean(eb.parts) ||
         (ea.parts?.[0] ?? '') !== (eb.parts?.[0] ?? '') ||
         (ea.parts?.[1] ?? '') !== (eb.parts?.[1] ?? '')
       ) {
@@ -299,6 +300,29 @@ export function plansEqual(a: Day[], b: Day[]): boolean {
     }
   }
   return true
+}
+
+export type PlanImportResult = {
+  days: Day[]
+  changed: boolean
+  previous: { days: Day[]; drafts: AppState['drafts'] } | null
+}
+
+// Decide how an imported plan applies to the current state.
+// When the user already has an identical plan, leave existing days and active drafts untouched.
+export function preparePlanImport(imported: Day[], current: AppState): PlanImportResult {
+  const linked = linkImportedPlan(imported, current)
+  const hadPlan = current.onboarded && current.days.length > 0
+  if (hadPlan && plansEqual(current.days, linked)) {
+    return { days: current.days, changed: false, previous: null }
+  }
+  return {
+    days: linked,
+    changed: true,
+    previous: hadPlan
+      ? { days: structuredClone(current.days), drafts: structuredClone(current.drafts) }
+      : null,
+  }
 }
 
 export async function copyToClipboard(text: string): Promise<boolean> {

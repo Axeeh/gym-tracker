@@ -14,7 +14,7 @@ import { getResult, showImport, showResult, toast, useImportNotice, useResult } 
 import { sessionSetCount, sessionVolume, staleSessions } from './logic'
 import { fmtKg, fmtNum, nDays, nEx, relDay } from './format'
 import { realCount } from './backup'
-import { decodePlan, extractShareToken, linkImportedPlan, plansEqual } from './share'
+import { decodePlan, extractShareToken, preparePlanImport } from './share'
 import { exportSessionPdf } from './pdf'
 import { messages, useI18n } from './i18n'
 import { Sheet, Toaster } from './ui'
@@ -59,18 +59,12 @@ export default function App() {
         return
       }
       const prev = getState()
-      const hadPlan = prev.onboarded && prev.days.length > 0
-      const prevPlan = hadPlan
-        ? { days: structuredClone(prev.days), drafts: structuredClone(prev.drafts) }
-        : null
-      const linked = linkImportedPlan(imported, prev)
-      const changed = !prevPlan || !plansEqual(prevPlan.days, linked)
-
-      replacePlan(linked)
+      const decision = preparePlanImport(imported, prev)
+      if (decision.changed) replacePlan(decision.days)
       replaceRoute('/')
       showImport({
-        days: linked,
-        previous: prevPlan && changed ? prevPlan : null,
+        days: decision.days,
+        previous: decision.previous,
         hadSessions: realCount(prev) > 0,
       })
     })()
@@ -147,7 +141,7 @@ function useAutoClose(importing: boolean, screenName: Route['name']) {
   const result = useResult()
 
   useEffect(() => {
-    // An imported plan clears drafts: save any stale workouts first without showing a sheet
+    // Importing a different plan clears drafts: save any stale workouts first without showing a sheet
     if (importing) {
       while (closeStaleDraft());
       return
