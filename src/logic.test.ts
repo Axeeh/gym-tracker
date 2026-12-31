@@ -39,6 +39,7 @@ import {
   extractShareToken,
   linkImportedPlan,
   plansEqual,
+  preparePlanImport,
 } from './share'
 
 // Sample starting weights mimicking an imported notes backup
@@ -973,8 +974,106 @@ describe('plan link sharing', () => {
     const a = templateState('it').days
     const b = structuredClone(a)
     expect(plansEqual(a, b)).toBe(true)
-    b[0].exercises[0].sets = 4
-    expect(plansEqual(a, b)).toBe(false)
+
+    // Internal IDs and normalized optional defaults do not make two plans differ
+    const sameContentDifferentIds = structuredClone(a)
+    sameContentDifferentIds[0].id = 'custom-push'
+    sameContentDifferentIds[0].exercises[0].id = 'custom-chest'
+    sameContentDifferentIds[0].exercises[0].note = ''
+    sameContentDifferentIds[0].exercises[0].bodyweight = false
+    expect(plansEqual(a, sameContentDifferentIds)).toBe(true)
+
+    // Any meaningful plan difference is detected
+    const diffSets = structuredClone(a)
+    diffSets[0].exercises[0].sets = 4
+    expect(plansEqual(a, diffSets)).toBe(false)
+
+    const diffColor = structuredClone(a)
+    diffColor[0].color = 'viola'
+    expect(plansEqual(a, diffColor)).toBe(false)
+
+    const diffNote = structuredClone(a)
+    diffNote[0].exercises[0].note = 'Slow eccentric'
+    expect(plansEqual(a, diffNote)).toBe(false)
+
+    const diffSuperset = structuredClone(a)
+    diffSuperset[0].exercises[0].parts = ['', '']
+    expect(plansEqual(a, diffSuperset)).toBe(false)
+
+    const diffSupersetPart = structuredClone(a)
+    diffSupersetPart[0].exercises[2].parts = ['High cable', 'Mid cable']
+    expect(plansEqual(a, diffSupersetPart)).toBe(false)
+  })
+
+  it('keeps existing days and active drafts untouched when importing an identical plan', async () => {
+    const state = base()
+    const pushDay = push(state)
+    const draft = createDraft(pushDay, state.sessions, new Date('2026-10-01T18:00:00'))
+    draft.exercises['chest-press'].sets[0] = { e: [{ w: 47.5, r: 8 }], done: true }
+    state.drafts.push = markActivity(draft, new Date('2026-10-01T18:05:00'))
+
+    const decoded = await decodePlan(await encodePlan(state.days))
+    expect(decoded).not.toBeNull()
+
+    const decision = preparePlanImport(decoded!, state)
+    expect(decision.changed).toBe(false)
+    expect(decision.days).toBe(state.days)
+    expect(decision.previous).toBeNull()
+    expect(state.drafts.push.exercises['chest-press'].sets[0].done).toBe(true)
+
+    // Identical plan with different IDs still keeps existing days so active draft keys stay valid
+    const renamedIds = structuredClone(decoded!)
+    renamedIds[0].id = 'other-push'
+    renamedIds[0].exercises[0].id = 'other-chest'
+    const noSessions = { ...state, sessions: [] }
+    const sameContentDecision = preparePlanImport(renamedIds, noSessions)
+    expect(sameContentDecision.changed).toBe(false)
+    expect(sameContentDecision.days).toBe(noSessions.days)
+    expect(sameContentDecision.previous).toBeNull()
+  })
+
+  it('replaces the plan and snapshots active drafts for undo when importing a different plan', () => {
+    const state = base()
+    const pushDay = push(state)
+    const draft = createDraft(pushDay, state.sessions, new Date('2026-10-01T18:00:00'))
+    draft.exercises['chest-press'].sets[0].done = true
+    state.drafts.push = markActivity(draft, new Date('2026-10-01T18:05:00'))
+
+    const modified = structuredClone(state.days)
+    modified[0].id = 'imported-push'
+    modified[0].exercises[0].id = 'imported-chest'
+    modified[0].exercises[0].sets = 5
+
+    const decision = preparePlanImport(modified, state)
+    expect(decision.changed).toBe(true)
+    expect(decision.days[0].id).toBe('push')
+    expect(decision.days[0].exercises[0].id).toBe('chest-press')
+    expect(decision.days[0].exercises[0].sets).toBe(5)
+    expect(decision.previous).not.toBeNull()
+    expect(decision.previous!.days).toEqual(state.days)
+    expect(decision.previous!.drafts).toEqual(state.drafts)
+    // Snapshot is cloned so later mutations to state cannot alter the undo payload
+    state.drafts.push.exercises['chest-press'].sets[0].done = false
+    expect(decision.previous!.drafts.push.exercises['chest-press'].sets[0].done).toBe(true)
+  })
+
+  it('always applies an imported plan before onboarding or when the current plan is empty', () => {
+    const imported = templateState('it').days
+
+    const fresh = freshState()
+    const freshDecision = preparePlanImport(imported, fresh)
+    expect(freshDecision).toEqual({ days: imported, changed: true, previous: null })
+
+    // Even if days happen to match while onboarded is false, import still runs to complete onboarding
+    const notOnboarded = { ...freshState(), days: structuredClone(imported), onboarded: false }
+    const notOnboardedDecision = preparePlanImport(imported, notOnboarded)
+    expect(notOnboardedDecision.changed).toBe(true)
+    expect(notOnboardedDecision.previous).toBeNull()
+
+    const emptyOnboarded = { ...freshState(), onboarded: true }
+    const emptyDecision = preparePlanImport(imported, emptyOnboarded)
+    expect(emptyDecision.changed).toBe(true)
+    expect(emptyDecision.previous).toBeNull()
   })
 
   it('round-trips accents, emoji, empty days, and supersets', async () => {
