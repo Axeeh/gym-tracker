@@ -1,5 +1,6 @@
 import type {
   AppState,
+  ColorKey,
   Day,
   Draft,
   DraftSet,
@@ -511,6 +512,48 @@ export function dayProgress(
   }
   // Exercises may have different pre-period baseline dates; trim to a single baseline point
   return { points: inRange(points, from), exercises, lastDate }
+}
+
+export type PlanDayInput = {
+  name: string
+  color: ColorKey
+  exercises: Exercise[]
+}
+
+// Build plan days with guaranteed unique IDs. Reuses each matching existing day ID
+// at most once (case-insensitive, preferring days with logged sessions) so history stays connected
+export function buildPlanDays(
+  days: readonly PlanDayInput[],
+  existingDays: readonly Pick<Day, 'id' | 'name'>[],
+  sessions: readonly Pick<Session, 'dayId'>[] = [],
+): Day[] {
+  const sessionDayIds = new Set(sessions.map((s) => s.dayId))
+  const existingIds = new Set(existingDays.map((d) => d.id))
+  const usedDayIds = new Set<string>()
+
+  // Claim matching existing day IDs first so an unmatched day cannot take a later match's ID
+  const claimedIds = days.map((d) => {
+    const norm = d.name.trim().toLowerCase()
+    if (!norm) return null
+    const candidates = existingDays.filter(
+      (x) => x.id.trim() !== '' && !usedDayIds.has(x.id) && x.name.trim().toLowerCase() === norm,
+    )
+    const match = candidates.find((x) => sessionDayIds.has(x.id)) ?? candidates[0]
+    if (!match) return null
+    usedDayIds.add(match.id)
+    return match.id
+  })
+
+  return days.map((d, i) => {
+    let id = claimedIds[i]
+    if (!id) {
+      do {
+        id = uid()
+      } while (usedDayIds.has(id) || existingIds.has(id) || sessionDayIds.has(id))
+      usedDayIds.add(id)
+    }
+    return { id, name: d.name.trim(), color: d.color, exercises: d.exercises }
+  })
 }
 
 // Validate an imported backup before replacing local data

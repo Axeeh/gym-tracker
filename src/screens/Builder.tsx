@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
-import type { AppState, ColorKey, Day, Exercise } from '../types'
-import { COLORS, uid } from '../logic'
+import type { AppState, ColorKey } from '../types'
+import { buildPlanDays, COLORS, uid } from '../logic'
 import { catalogById, catalogName, customExercise, fromCatalog } from '../catalog'
 import { replacePlan } from '../store'
 import { go } from '../device'
@@ -40,16 +40,19 @@ export function Builder({ state }: { state: AppState }) {
   }
 
   const create = () => {
-    const used = new Set<string>()
-    const plan: Day[] = days.map((d) => {
-      // Reuse an existing day's ID when the name matches so history stays connected
-      const existing = state.days.find((x) => x.name.trim().toLowerCase() === d.name.trim().toLowerCase())
-      const exercises: Exercise[] = [
-        ...d.picks.map((id) => fromCatalog(catalogById(id)!, used, lang)),
-        ...d.customs.map((c) => customExercise(c.name, used)),
-      ]
-      return { id: existing?.id ?? uid(), name: d.name.trim(), color: d.color, exercises }
-    })
+    const usedExIds = new Set<string>()
+    const plan = buildPlanDays(
+      days.map((d) => ({
+        name: d.name,
+        color: d.color,
+        exercises: [
+          ...d.picks.map((id) => fromCatalog(catalogById(id)!, usedExIds, lang)),
+          ...d.customs.map((c) => customExercise(c.name, usedExIds)),
+        ],
+      })),
+      state.days,
+      state.sessions,
+    )
     replacePlan(plan)
     toast(t.builder.createdToast)
     go('/')

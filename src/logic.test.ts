@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { freshState, noteSessions, templateState } from './seed'
 import {
   applyEntry,
+  buildPlanDays,
   correctLoggedSets,
   createDraft,
   draftEnd,
@@ -1032,5 +1033,101 @@ describe('plan link sharing', () => {
     expect(decoded![0].exercises[0].id).toBe('bench')
     expect(decoded![0].exercises[1].id).toBe('bench-2')
     expect(decoded![0].exercises[0].icon).toBeUndefined()
+  })
+})
+
+describe('plan builder day IDs', () => {
+  it('reconnects matching day names to existing IDs case-insensitively and trims names', () => {
+    const s = base()
+    const plan = buildPlanDays(
+      [
+        { name: '  push  ', color: 'blu', exercises: [] },
+        { name: 'PULL', color: 'verde', exercises: [] },
+        { name: 'Upper', color: 'viola', exercises: [] },
+      ],
+      s.days,
+      s.sessions,
+    )
+
+    expect(plan.map((d) => d.name)).toEqual(['push', 'PULL', 'Upper'])
+    expect(plan[0].id).toBe('push')
+    expect(plan[1].id).toBe('pull')
+    expect(plan[2].id).toBeTruthy()
+    expect(['push', 'pull', 'legs']).not.toContain(plan[2].id)
+    expect(new Set(plan.map((d) => d.id)).size).toBe(3)
+  })
+
+  it('reuses each existing day ID at most once when multiple builder days share a name', () => {
+    const s = base()
+    const plan = buildPlanDays(
+      [
+        { name: 'Push', color: 'corallo', exercises: [] },
+        { name: '  push ', color: 'blu', exercises: [] },
+        { name: 'Legs', color: 'verde', exercises: [] },
+      ],
+      s.days,
+      s.sessions,
+    )
+
+    expect(plan[0].id).toBe('push')
+    expect(plan[1].id).toBeTruthy()
+    expect(plan[1].id).not.toBe('push')
+    expect(plan[2].id).toBe('legs')
+    expect(new Set(plan.map((d) => d.id)).size).toBe(3)
+  })
+
+  it('prefers an existing matching day with session history and claims each distinct match once', () => {
+    const existingDays = [
+      { id: 'push-empty', name: 'Push' },
+      { id: 'push-logged', name: 'Push' },
+    ]
+    const sessions = [session('push-logged', '2026-10-01T08:00:00', { 'chest-press': [[50, 8]] })]
+
+    const single = buildPlanDays(
+      [{ name: 'Push', color: 'corallo', exercises: [] }],
+      existingDays,
+      sessions,
+    )
+    expect(single[0].id).toBe('push-logged')
+
+    const triple = buildPlanDays(
+      [
+        { name: 'Push', color: 'corallo', exercises: [] },
+        { name: 'Push', color: 'blu', exercises: [] },
+        { name: 'Push', color: 'verde', exercises: [] },
+      ],
+      existingDays,
+      sessions,
+    )
+    expect(triple[0].id).toBe('push-logged')
+    expect(triple[1].id).toBe('push-empty')
+    expect(triple[2].id).toBeTruthy()
+    expect(['push-logged', 'push-empty']).not.toContain(triple[2].id)
+    expect(new Set(triple.map((d) => d.id)).size).toBe(3)
+  })
+
+  it('guarantees unique IDs when existing days are empty or already contain duplicate IDs', () => {
+    const fresh = buildPlanDays(
+      [
+        { name: 'Push', color: 'corallo', exercises: [] },
+        { name: 'Push', color: 'blu', exercises: [] },
+      ],
+      [],
+    )
+    expect(new Set(fresh.map((d) => d.id)).size).toBe(2)
+
+    const healed = buildPlanDays(
+      [
+        { name: 'Push', color: 'corallo', exercises: [] },
+        { name: 'Push', color: 'blu', exercises: [] },
+      ],
+      [
+        { id: 'push', name: 'Push' },
+        { id: 'push', name: 'Push' },
+      ],
+    )
+    expect(healed[0].id).toBe('push')
+    expect(healed[1].id).not.toBe('push')
+    expect(new Set(healed.map((d) => d.id)).size).toBe(2)
   })
 })
