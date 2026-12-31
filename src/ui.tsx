@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import type { ColorKey } from './types'
-import { parseNum, sanitizeNum } from './format'
+import { fieldChars, parseNum, sanitizeNum } from './format'
 import { ICONS, type IconKey } from './icons'
 import { useToast } from './flash'
 import { useI18n, type Lang } from './i18n'
@@ -83,7 +83,7 @@ export function NumberField({
     <label className={`field${unit?.includes('\n') ? ' has-long-unit' : ''}`}>
       <input
         type="text"
-        style={{ '--chars': Math.max(1, (text || placeholder || '').length) } as CSSProperties}
+        style={{ '--chars': fieldChars(text || placeholder || '') } as CSSProperties}
         inputMode={decimals ? 'decimal' : 'numeric'}
         enterKeyHint="done"
         autoComplete="off"
