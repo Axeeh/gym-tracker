@@ -1008,7 +1008,88 @@ a.row:active {
 }
 
 .detail-ex {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   padding: 8px 0;
+}
+
+.detail-ex .icon-btn {
+  margin-right: -10px;
+  color: var(--ink-2);
+}
+
+.set-editor {
+  --edit-action-height: 56px;
+  overflow-wrap: anywhere;
+}
+
+.edit-actions {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  display: flex;
+  min-height: var(--edit-action-height);
+  justify-content: space-between;
+  margin: 0 -4px 12px -12px;
+  padding: 6px 0;
+  background: var(--surface);
+}
+
+.edit-actions .btn-primary {
+  min-height: 44px;
+}
+
+.edit-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 1fr 44px;
+  gap: 8px;
+  align-items: center;
+  text-align: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.edit-labels {
+  position: sticky;
+  top: calc(var(--edit-action-height) - 10px);
+  z-index: 1;
+  background: var(--surface);
+  margin-top: 12px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.edit-parts {
+  grid-column: span 2;
+}
+
+.edit-parts > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+
+.edit-parts > div + div {
+  margin-top: 10px;
+}
+
+.edit-parts span {
+  grid-column: span 2;
+  text-align: left;
+  font-weight: 600;
+}
+
+.edit-parts input {
+  scroll-margin-top: calc(var(--edit-action-height) + 52px);
+  text-align: center;
+  padding: 0 4px;
+  font-size: var(--t-lg);
+}
+
+.set-editor > .btn {
+  margin: 8px 0 0 -12px;
 }
 
 .detail-ex + .detail-ex {

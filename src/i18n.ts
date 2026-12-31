@@ -245,6 +245,11 @@ const it = {
     kgLifted: (num: string) => `${num} kg sollevati`,
     startingPointLabel: 'Punto di partenza',
     weightsFromNotes: 'Pesi dalle note',
+    editExercise: (name: string) => `Modifica le serie di ${name}`,
+    removeSet: (n: number) => `Togli la serie ${n}`,
+    emptySet: 'Inserisci un peso o le ripetizioni, oppure togli la serie vuota.',
+    updatedToast: 'Allenamento aggiornato',
+    editConflict: 'Questo allenamento è cambiato. Riaprilo per modificarlo.',
     deleteTitle: 'Eliminare questo allenamento?',
     deleteBody: (dayName: string, date: string) =>
       `${dayName} del ${date}. Sparisce anche dai grafici e non si può recuperare.`,
@@ -657,6 +662,11 @@ const en: Messages = {
     kgLifted: (num: string) => `${num} kg lifted`,
     startingPointLabel: 'Starting point',
     weightsFromNotes: 'Starting weights',
+    editExercise: (name: string) => `Edit sets for ${name}`,
+    removeSet: (n: number) => `Remove set ${n}`,
+    emptySet: 'Enter a weight or reps, or remove the empty set.',
+    updatedToast: 'Workout updated',
+    editConflict: 'This workout has changed. Open it again to edit it.',
     deleteTitle: 'Delete this workout?',
     deleteBody: (dayName: string, date: string) =>
       `${dayName} on ${date}. It will also disappear from charts and cannot be recovered.`,
