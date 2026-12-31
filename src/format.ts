@@ -38,6 +38,25 @@ export function sanitizeNum(text: string, decimals = false): string {
   })
 }
 
+// Effective display width in tabular-digit units (1ch) so wider letters like "m"
+// in "max" never clip while numeric weights and reps stay tightly centered
+export function fieldChars(text: string): number {
+  let width = 0
+  // Strip combining marks so accented letters match their base glyph width
+  for (const ch of text.normalize('NFD').replace(/\p{Mn}/gu, '')) {
+    if (ch >= '0' && ch <= '9') width += 1
+    else if (ch === '.' || ch === ',') width += 0.55
+    else if (ch === '–' || ch === '-') width += 1
+    else if (/[iljIftr\s:;!|'/]/.test(ch)) width += 0.7
+    else if (ch === 'm' || ch === 'w') width += 1.55
+    else if (ch === 'M' || ch === 'W' || ch === '—') width += 1.7
+    else if (ch >= 'a' && ch <= 'z') width += 1
+    else if (ch >= 'A' && ch <= 'Z') width += 1.35
+    else width += 1.45
+  }
+  return Math.max(1, Math.round(width * 100) / 100)
+}
+
 export function fmtClock(totalSeconds: number) {
   const s = Math.max(0, Math.round(totalSeconds))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`

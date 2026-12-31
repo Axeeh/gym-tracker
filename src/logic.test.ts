@@ -40,7 +40,18 @@ import {
   toggleDone,
   updateExercise,
 } from './store'
-import { fmtNum, fmtPart, fmtSets, nDays, nEx, parseNum, planAsText, relDay, sanitizeNum } from './format'
+import {
+  fieldChars,
+  fmtNum,
+  fmtPart,
+  fmtSets,
+  nDays,
+  nEx,
+  parseNum,
+  planAsText,
+  relDay,
+  sanitizeNum,
+} from './format'
 import {
   buildDayProgressPdf,
   buildWorkoutPdf,
@@ -602,6 +613,25 @@ describe('formatting, localization, and backup validation', () => {
     expect(sanitizeNum('', false)).toBe('')
     expect(parseNum(sanitizeNum('', false))).toBeNull()
     expect(parseNum(sanitizeNum('.,', false))).toBeNull()
+  })
+
+  it('estimates field character widths for numeric values and non-numeric placeholders', () => {
+    expect(fieldChars('')).toBe(1)
+    expect(fieldChars('8')).toBe(1)
+    expect(fieldChars('–')).toBe(1)
+    expect(fieldChars('60')).toBe(2)
+    expect(fieldChars('100')).toBe(3)
+    expect(fieldChars('102.25')).toBe(5.55)
+    expect(fieldChars('102,25')).toBe(5.55)
+    // Wide letters like "m" require more than 1 digit width so "max" never clips
+    expect(fieldChars('max')).toBeGreaterThan(3.5)
+    expect(fieldChars('MAX')).toBeGreaterThan(fieldChars('max'))
+    expect(fieldChars('AMRAP')).toBeGreaterThan(fieldChars('102.25'))
+    // Accented letters match their base glyph width rather than counting combining marks
+    expect(fieldChars('màx')).toBe(fieldChars('max'))
+    // Narrow letters stay more compact than wide ones while respecting the 1-char floor
+    expect(fieldChars('i')).toBe(1)
+    expect(fieldChars('ill')).toBeLessThan(fieldChars('max'))
   })
 
   it('formats sets and relative days in Italian and English', () => {

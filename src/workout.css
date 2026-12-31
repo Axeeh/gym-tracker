@@ -413,7 +413,7 @@
   cursor: default;
 }
 
-/* Number and unit centered together; input grows with digit count */
+/* Number and unit centered together; input grows with content width */
 .field {
   display: flex;
   align-items: baseline;
@@ -422,12 +422,14 @@
   height: 100%;
   border-radius: var(--radius-m);
   cursor: text;
-  --unit-w: 42px;
+  /* Reserve space for the unit label ("kg", "rip", "reps"), gap, and focus ring */
+  --unit-w: 56px;
   container-type: inline-size;
 }
 
 .field.has-long-unit {
-  --unit-w: 62px;
+  /* Multiline units ("kg\nzavorra", "kg\nadded") need extra horizontal clearance */
+  --unit-w: 72px;
 }
 
 .field:focus-within {
@@ -435,7 +437,8 @@
 }
 
 .field input {
-  width: calc(var(--chars, 2) * 0.62em + 0.1em);
+  /* --chars is measured in tabular-digit widths (1ch) so non-numeric placeholders fit */
+  width: calc((var(--chars, 2) + 0.2) * 1ch);
   height: 100%;
   min-width: 0;
   flex: none;
@@ -446,8 +449,8 @@
   background: transparent;
   color: inherit;
   font-family: var(--font-num);
-  /* Long values (e.g. 102.25) scale down just enough to fit between - and + */
-  font-size: min(var(--num-size, 3.25rem), (100cqi - var(--unit-w)) / (var(--chars, 2) * 0.62 + 0.1));
+  /* Long values (e.g. 102.25) and wide placeholders (e.g. max) scale down to fit between - and + */
+  font-size: min(var(--num-size, 3.25rem), (100cqi - var(--unit-w)) / ((var(--chars, 2) + 0.2) * 0.7));
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
