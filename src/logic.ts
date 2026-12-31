@@ -175,14 +175,149 @@ export function draftProgress(day: Day, draft: Draft | undefined) {
   return { total, done }
 }
 
+const sameSets = (a: DraftSet[], b: DraftSet[]) => JSON.stringify(a) === JSON.stringify(b)
+
 // A draft that was opened and never edited does not count as started
 export function isStarted(day: Day, draft: Draft | undefined, sessions: Session[]) {
   if (!draft) return false
-  const fresh = createDraft(day, sessions)
   return day.exercises.some((ex) => {
     const d = draft.exercises[ex.id]
-    return !!d && JSON.stringify(d.sets) !== JSON.stringify(fresh.exercises[ex.id].sets)
+    return !!d && !sameSets(d.sets, prefillSets(ex, sessions))
   })
+}
+
+function withoutDraft(drafts: AppState['drafts'], dayId: string): AppState['drafts'] {
+  if (!(dayId in drafts)) return drafts
+  const next = { ...drafts }
+  delete next[dayId]
+  return next
+}
+
+// Drop drafts that were opened only to look and never edited
+export function dropUntouchedDrafts(state: AppState): AppState['drafts'] {
+  let drafts = state.drafts
+  for (const dayId of Object.keys(state.drafts)) {
+    const day = state.days.find((d) => d.id === dayId)
+    const draft = state.drafts[dayId]
+    if (!day || !isStarted(day, draft, state.sessions)) {
+      if (drafts === state.drafts) drafts = { ...state.drafts }
+      delete drafts[dayId]
+    }
+  }
+  return drafts
+}
+
+// Edit an exercise in the plan while keeping drafts consistent:
+// untouched drafts are discarded so they never flip to "in progress";
+// inside a started draft, untouched exercises refresh their prefill while edited ones stay intact
+export function updatePlanExercise(
+  state: AppState,
+  dayId: string,
+  exId: string,
+  patch: Partial<Exercise>,
+): AppState {
+  const oldDay = state.days.find((d) => d.id === dayId)
+  const oldEx = oldDay?.exercises.find((ex) => ex.id === exId)
+  if (!oldDay || !oldEx) return state
+
+  const updatedEx: Exercise = { ...oldEx, ...patch }
+  const days = state.days.map((d) =>
+    d.id === dayId
+      ? { ...d, exercises: d.exercises.map((ex) => (ex.id === exId ? updatedEx : ex)) }
+      : d,
+  )
+
+  let drafts = state.drafts
+  const draft = drafts[dayId]
+  if (draft) {
+    if (!isStarted(oldDay, draft, state.sessions)) {
+      drafts = withoutDraft(drafts, dayId)
+    } else {
+      const d = draft.exercises[exId]
+      if (d && sameSets(d.sets, prefillSets(oldEx, state.sessions))) {
+        const nextSets = prefillSets(updatedEx, state.sessions)
+        if (!sameSets(d.sets, nextSets)) {
+          drafts = {
+            ...drafts,
+            [dayId]: {
+              ...draft,
+              exercises: { ...draft.exercises, [exId]: { exId: d.exId, sets: nextSets } },
+            },
+          }
+        }
+      }
+    }
+  }
+  return { ...state, days, drafts }
+}
+
+// Add exercises to a day, discarding any untouched draft for that day
+export function addPlanExercises(state: AppState, dayId: string, exercises: Exercise[]): AppState {
+  if (!exercises.length) return state
+  const oldDay = state.days.find((d) => d.id === dayId)
+  if (!oldDay) return state
+  const draft = state.drafts[dayId]
+  const drafts =
+    draft && !isStarted(oldDay, draft, state.sessions) ? withoutDraft(state.drafts, dayId) : state.drafts
+  const days = state.days.map((d) =>
+    d.id === dayId ? { ...d, exercises: [...d.exercises, ...exercises] } : d,
+  )
+  return { ...state, days, drafts }
+}
+
+// Remove an exercise from a day, discarding untouched drafts and pruning deleted entries from started ones
+export function deletePlanExercise(state: AppState, dayId: string, exId: string): AppState {
+  const oldDay = state.days.find((d) => d.id === dayId)
+  if (!oldDay || !oldDay.exercises.some((ex) => ex.id === exId)) return state
+
+  const newDay: Day = { ...oldDay, exercises: oldDay.exercises.filter((ex) => ex.id !== exId) }
+  const days = state.days.map((d) => (d.id === dayId ? newDay : d))
+
+  let drafts = state.drafts
+  const draft = drafts[dayId]
+  if (draft) {
+    if (!isStarted(oldDay, draft, state.sessions)) {
+      drafts = withoutDraft(drafts, dayId)
+    } else if (exId in draft.exercises) {
+      const remaining = { ...draft.exercises }
+      delete remaining[exId]
+      const nextDraft: Draft = { ...draft, exercises: remaining }
+      drafts = isStarted(newDay, nextDraft, state.sessions)
+        ? { ...drafts, [dayId]: nextDraft }
+        : withoutDraft(drafts, dayId)
+    }
+  }
+  return { ...state, days, drafts }
+}
+
+// Reorder an exercise within a day, discarding any untouched draft for that day
+export function movePlanExercise(
+  state: AppState,
+  dayId: string,
+  exId: string,
+  dir: -1 | 1,
+): AppState {
+  const oldDay = state.days.find((d) => d.id === dayId)
+  if (!oldDay) return state
+  const i = oldDay.exercises.findIndex((ex) => ex.id === exId)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= oldDay.exercises.length) return state
+
+  const exercises = [...oldDay.exercises]
+  ;[exercises[i], exercises[j]] = [exercises[j], exercises[i]]
+  const days = state.days.map((d) => (d.id === dayId ? { ...d, exercises } : d))
+  const draft = state.drafts[dayId]
+  const drafts =
+    draft && !isStarted(oldDay, draft, state.sessions) ? withoutDraft(state.drafts, dayId) : state.drafts
+  return { ...state, days, drafts }
+}
+
+// Delete a saved workout session, discarding untouched drafts so their prefills don't become stale
+export function removeSession(state: AppState, id: string): AppState {
+  if (!state.sessions.some((x) => x.id === id)) return state
+  const drafts = dropUntouchedDrafts(state)
+  const sessions = state.sessions.filter((x) => x.id !== id)
+  return { ...state, sessions, drafts }
 }
 
 // Correct one historical exercise, even if the plan has since changed. A stale

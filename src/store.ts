@@ -3,20 +3,26 @@ import type { AppState, Day, Draft, DraftExercise, Entry, Exercise, LoggedExerci
 import { freshState, templateState } from './seed'
 import { getLang, messages } from './i18n'
 import {
+  addPlanExercises,
   applyEntry,
   COLORS,
   correctLoggedSets,
   createDraft,
+  deletePlanExercise,
   draftEnd,
   draftToSession,
-  isStarted,
   dropSet,
+  dropUntouchedDrafts,
+  isStarted,
   markActivity,
+  movePlanExercise,
   newRecords,
   normalizeState,
+  removeSession,
   staleSessions,
   syncDraft,
   uid,
+  updatePlanExercise,
   type RecordHit,
 } from './logic'
 
@@ -29,7 +35,7 @@ const listeners = new Set<() => void>()
 
 function load(): AppState {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(KEY) : null
     if (raw) {
       const parsed = normalizeState(JSON.parse(raw))
       if (parsed) return parsed
@@ -41,8 +47,9 @@ function load(): AppState {
 }
 
 function persist() {
+  if (typeof window === 'undefined') return
   try {
-    localStorage.setItem(KEY, JSON.stringify(state))
+    window.localStorage.setItem(KEY, JSON.stringify(state))
     saveFailed = false
   } catch {
     saveFailed = true
@@ -224,7 +231,7 @@ function saveSession(session: Session): RecordHit[] {
     state.sessions.filter((x) => x.date < session.date),
   )
   set((cur) => {
-    const drafts = { ...cur.drafts }
+    const drafts = { ...dropUntouchedDrafts(cur) }
     delete drafts[session.dayId]
     return { ...cur, drafts, sessions: [...cur.sessions, session] }
   })
@@ -245,7 +252,7 @@ export function reopenDraft(session: Session, draft: Draft) {
     ...s,
     sessions: s.sessions.filter((x) => x.id !== session.id),
     drafts: {
-      ...s.drafts,
+      ...dropUntouchedDrafts(s),
       [session.dayId]: { ...draft, lastDoneAt: session.date, reopenedAt: new Date().toISOString() },
     },
   }))
@@ -279,35 +286,19 @@ export function deleteDay(dayId: string) {
 }
 
 export function updateExercise(dayId: string, exId: string, patch: Partial<Exercise>) {
-  set((s) =>
-    mapDay(s, dayId, (d) => ({
-      ...d,
-      exercises: d.exercises.map((ex) => (ex.id === exId ? { ...ex, ...patch } : ex)),
-    })),
-  )
+  set((s) => updatePlanExercise(s, dayId, exId, patch))
 }
 
 export function addExercises(dayId: string, exercises: Exercise[]) {
-  set((s) => mapDay(s, dayId, (d) => ({ ...d, exercises: [...d.exercises, ...exercises] })))
+  set((s) => addPlanExercises(s, dayId, exercises))
 }
 
 export function deleteExercise(dayId: string, exId: string) {
-  set((s) =>
-    mapDay(s, dayId, (d) => ({ ...d, exercises: d.exercises.filter((ex) => ex.id !== exId) })),
-  )
+  set((s) => deletePlanExercise(s, dayId, exId))
 }
 
 export function moveExercise(dayId: string, exId: string, dir: -1 | 1) {
-  set((s) =>
-    mapDay(s, dayId, (d) => {
-      const i = d.exercises.findIndex((ex) => ex.id === exId)
-      const j = i + dir
-      if (i < 0 || j < 0 || j >= d.exercises.length) return d
-      const exercises = [...d.exercises]
-      ;[exercises[i], exercises[j]] = [exercises[j], exercises[i]]
-      return { ...d, exercises }
-    }),
-  )
+  set((s) => movePlanExercise(s, dayId, exId, dir))
 }
 
 // ---------- history and backups ----------
@@ -320,7 +311,7 @@ export function saveLoggedSets(sessionId: string, original: LoggedExercise, sets
 }
 
 export function deleteSession(id: string) {
-  set((s) => ({ ...s, sessions: s.sessions.filter((x) => x.id !== id) }))
+  set((s) => removeSession(s, id))
 }
 
 export function markBackup() {
