@@ -254,9 +254,9 @@ function ResultSheet({ days }: { days: ReturnType<typeof useAppState>['days'] })
               <>
                 <h3 className="records-title">{t.result.newRecords}</h3>
                 <ul className="records">
-                  {result.records.map((r) => (
-                    <li key={`${r.name}-${r.part ?? ''}`}>
-                      <span>{r.part ?? r.name}</span>
+                  {result.records.map((r, i) => (
+                    <li key={`${r.name}-${r.part ?? ''}-${i}`}>
+                      <span>{r.part?.trim() || r.name}</span>
                       <span>
                         {fmtKg(r.w, lang)}{' '}
                         <span className="muted">{t.result.wasPrev(fmtNum(r.prev, lang))}</span>

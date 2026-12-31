@@ -8,7 +8,7 @@ import {
   type Point,
   type RecordHit,
 } from './logic'
-import { fmtKg, fmtNum, fmtShortDate, fmtTime, nSets } from './format'
+import { fmtKg, fmtNum, fmtPart, fmtShortDate, fmtTime, nSets } from './format'
 import { toast } from './flash'
 import { getLang, localeFor, messages, type Lang } from './i18n'
 
@@ -503,7 +503,11 @@ function prepareExercise(
   const isBodyweight = bwIds.has(ex.exId)
   const nameLines = wrapText(ex.name || t.common.defaultExercise, cardW - 42, 9.5, true)
   const partsLines = ex.parts
-    ? wrapText(t.pdf.supersetSummary(ex.parts[0], ex.parts[1]), cardW - 20, 7.5)
+    ? wrapText(
+        t.pdf.supersetSummary(fmtPart(ex.parts[0], 0, lang), fmtPart(ex.parts[1], 1, lang)),
+        cardW - 20,
+        7.5,
+      )
     : []
 
   const headH =
@@ -582,16 +586,26 @@ function drawExerciseCard(
     const colB = x + 115
     const partLabelW = 80
     pdf.text('#', colLeft, thY, { size: 6.8, bold: true, color: INK_3 })
-    pdf.text(truncateText(`A · ${ex.parts[0]}`, partLabelW, 6.8, true).toUpperCase(), colA, thY, {
-      size: 6.8,
-      bold: true,
-      color: INK_3,
-    })
-    pdf.text(truncateText(`B · ${ex.parts[1]}`, partLabelW, 6.8, true).toUpperCase(), colB, thY, {
-      size: 6.8,
-      bold: true,
-      color: INK_3,
-    })
+    pdf.text(
+      truncateText(`A · ${fmtPart(ex.parts[0], 0, lang)}`, partLabelW, 6.8, true).toUpperCase(),
+      colA,
+      thY,
+      {
+        size: 6.8,
+        bold: true,
+        color: INK_3,
+      },
+    )
+    pdf.text(
+      truncateText(`B · ${fmtPart(ex.parts[1], 1, lang)}`, partLabelW, 6.8, true).toUpperCase(),
+      colB,
+      thY,
+      {
+        size: 6.8,
+        bold: true,
+        color: INK_3,
+      },
+    )
     pdf.text(p.volShort, colRight, thY, { size: 6.8, bold: true, color: INK_3, align: 'right' })
 
     setSlice.forEach((row, ri) => {
@@ -746,7 +760,7 @@ export function buildWorkoutPdf(
     if (records.length === 1) {
       const rec = records[0]
       const ry = y + 28
-      pdf.text(truncateText(rec.part ?? rec.name, CONTENT_W - 150, 8.5), MARGIN_X + 12, ry, {
+      pdf.text(truncateText(rec.part?.trim() || rec.name, CONTENT_W - 150, 8.5), MARGIN_X + 12, ry, {
         size: 8.5,
         color: INK,
       })
@@ -770,7 +784,7 @@ export function buildWorkoutPdf(
         const ry = y + 28 + row * recRowH
         const valText = `${fmtKg(rec.w, lang)} ${p.wasPrev(fmtNum(rec.prev, lang))}`
         const valW = measureText(valText, 8, true)
-        pdf.text(truncateText(rec.part ?? rec.name, halfW - valW - 8, 8), rx, ry, {
+        pdf.text(truncateText(rec.part?.trim() || rec.name, halfW - valW - 8, 8), rx, ry, {
           size: 8,
           color: INK,
         })
@@ -1142,8 +1156,8 @@ export function buildDayProgressPdf(
     const unit = metricUnit(metric, lang)
     const parts: { badge: string; partIdx: number; partLabel?: string }[] = ex.parts
       ? [
-          { badge: `${idx + 1}A`, partIdx: 0, partLabel: `A · ${ex.parts[0]}` },
-          { badge: `${idx + 1}B`, partIdx: 1, partLabel: `B · ${ex.parts[1]}` },
+          { badge: `${idx + 1}A`, partIdx: 0, partLabel: `A · ${fmtPart(ex.parts[0], 0, lang)}` },
+          { badge: `${idx + 1}B`, partIdx: 1, partLabel: `B · ${fmtPart(ex.parts[1], 1, lang)}` },
         ]
       : [{ badge: String(idx + 1), partIdx: 0 }]
 

@@ -634,6 +634,12 @@ function ExerciseEditor({
                   parts[p] = e.target.value
                   update({ parts })
                 }}
+                onBlur={(e) => {
+                  if (e.target.value.trim() || !ex.parts) return
+                  const parts: [string, string] = [...ex.parts]
+                  parts[p] = p === 0 ? t.common.partA : t.common.partB
+                  update({ parts })
+                }}
               />
             </label>
           ))}

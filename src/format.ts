@@ -97,6 +97,18 @@ export const fmtSet = (row: Entry[], lang: Lang = getLang()) =>
 export const fmtSets = (sets: Entry[][], lang: Lang = getLang()) =>
   sets.map((row) => fmtSet(row, lang)).join('  ·  ')
 
+// Display label for a superset part, falling back to localized "Exercise A/B" when blank
+export function fmtPart(
+  name: string | null | undefined,
+  index: number,
+  lang: Lang = getLang(),
+): string {
+  const clean = name?.trim()
+  if (clean) return clean
+  const common = messages(lang).common
+  return index === 0 ? common.partA : common.partB
+}
+
 // Plain-text export of the plan with the latest logged weights
 export function planAsText(days: Day[], sessions: Session[], lang: Lang = getLang()) {
   const f = messages(lang).format
